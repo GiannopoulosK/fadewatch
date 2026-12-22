@@ -3,5 +3,6 @@
 *
 !pyproject.toml
 !uv.lock
+!contracts/
 !fadewatch/
 **/__pycache__/

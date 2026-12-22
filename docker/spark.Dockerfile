@@ -27,9 +27,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 ENV PATH="/app/.venv/bin:$JAVA_HOME/bin:$PATH" \
     PYSPARK_PYTHON=/app/.venv/bin/python
 
-# JARs that PySpark does not include, with the versions its connector and
+# JARs that PySpark does not include: the Kafka connector, Delta, and Spark's
+# Avro functions (from_avro, to_avro), in the versions Spark 4.0.1 and
 # delta-spark 4.0.1 expect. Everything else they need (Kafka's compression
-# libraries, the Hadoop client, ANTLR) is already in PySpark's own folder.
+# libraries, the Hadoop client, ANTLR, the Avro library) is already in
+# PySpark's own folder.
 # Putting them there puts them on Spark's classpath with no configuration.
 ARG SPARK_JARS=/app/.venv/lib/python3.13/site-packages/pyspark/jars
 ARG MAVEN=https://repo1.maven.org/maven2
@@ -45,6 +47,8 @@ ADD --checksum=sha256:a1e76860b19fe1e6b205a4ea7a9099a2f9575d39bb71d49b3e679b299d
     $MAVEN/io/delta/delta-spark_2.13/4.0.1/delta-spark_2.13-4.0.1.jar $SPARK_JARS/
 ADD --checksum=sha256:ecc42c5aaa51c423312d9e4e48aa4a12b34740bf2c37de0e8f279277ec3d12e4 \
     $MAVEN/io/delta/delta-storage/4.0.1/delta-storage-4.0.1.jar $SPARK_JARS/
+ADD --checksum=sha256:834207b759159ceb7e367df9c0fe5998bbb547fdcdc5269dfeeba2c6803559b6 \
+    $MAVEN/org/apache/spark/spark-avro_2.13/4.0.1/spark-avro_2.13-4.0.1.jar $SPARK_JARS/
 RUN chmod 644 $SPARK_JARS/*.jar
 
 # Run as an ordinary user. The default ID 1000 matches the usual first user
@@ -53,4 +57,5 @@ ARG UID=1000
 RUN useradd --uid $UID --create-home spark
 USER spark
 
+COPY contracts ./contracts
 COPY fadewatch ./fadewatch

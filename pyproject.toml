@@ -16,6 +16,7 @@ authors = [
 requires-python = "==3.13.*"
 dependencies = [
     "delta-spark==4.0.1",
+    "fastavro==1.14.0",
     "httpx==0.29.0",
     "pandas==2.3.3",
     "pyarrow==20.0.0",
