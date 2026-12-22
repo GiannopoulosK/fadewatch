@@ -20,7 +20,9 @@ dependencies = []
 # Testing / linting. Installed by default with `uv sync`;
 # production images use `uv sync --no-dev`.
 dev = [
+    "bandit[toml]==1.9.4",
     "mypy==2.4.1",
+    "pre-commit==4.7.0",
     "pytest==9.2.0",
     "pytest-timeout==2.4.0",
     "ruff==0.17.7",
@@ -34,6 +36,17 @@ required-version = ">=0.13.10"
 add-bounds = "exact"
 # Supply-chain cooldown: ignore releases younger than 7 days when resolving.
 exclude-newer = "7 days"
+
+# Bandit
+#
+# Run with: uv run bandit -c pyproject.toml -r fadewatch
+
+[tool.bandit]
+exclude_dirs = [".venv", "tests", "docs", "build", "dist"]
+skips = [
+    "B105",  # hardcoded password string; false positives for cache keys/error messages
+    "B201",  # Flask with debug=True
+]
 
 # MyPy
 
