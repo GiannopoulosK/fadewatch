@@ -7,14 +7,10 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from fadewatch.contracts.bgp_raw import (
-    BgpRawMessage,
-    MessageType,
-    PeerState,
-    Source,
-)
+from fadewatch.contracts.bgp_raw import BgpRawMessage
 from fadewatch.contracts.constants import BGP_RAW_V1_FILE, MAX_ASN
 from fadewatch.contracts.errors import InvalidMessageError, UnknownSchemaError
+from fadewatch.contracts.schemas import MessageType, PeerState, Source
 
 EVENT = datetime(2021, 10, 4, 15, 43, 7, 123456, tzinfo=UTC)
 INGEST = datetime(2026, 12, 22, 14, 30, 0, 654321, tzinfo=UTC)

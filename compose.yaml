@@ -103,7 +103,7 @@ services:
   # lake/ and checkpoints/ folders first, or Docker creates them owned by
   # root. For example:
   #   docker compose run --rm spark python -m fadewatch.streaming.version_check \
-  #     --bootstrap-servers kafka:9092 --topic <topic> \
+  #     --topic <topic> \
   #     --table /lake/version_check --checkpoint /checkpoints/version_check
   spark:
     build:
@@ -114,6 +114,9 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+    environment:
+      # Jobs find Kafka through KAFKA_* settings; inside Compose it is kafka:9092.
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     volumes:
       - ./lake:/lake
       - ./checkpoints:/checkpoints

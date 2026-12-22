@@ -7,7 +7,6 @@ model checks both, whenever a message is built or decoded, so a producer bug
 is caught before publishing and a bad message is caught on arrival.
 """
 
-from enum import StrEnum
 from functools import cache
 from typing import Annotated, Self
 
@@ -21,30 +20,9 @@ from pydantic import (
 )
 
 from .codec import AvroCodec
-from .constants import BGP_RAW_V1_FILE, MAX_ASN
+from .constants import BGP_RAW_V1_FILE
 from .errors import InvalidMessageError
-
-# Strict: "41" is not quietly turned into 41, nor True into 1.
-type Text = Annotated[str, Field(strict=True, min_length=1)]
-type Asn = Annotated[int, Field(strict=True, ge=0, le=MAX_ASN)]
-type Prefix = Annotated[str, Field(strict=True, min_length=1)]
-
-
-class Source(StrEnum):
-    RIS_LIVE = "RIS_LIVE"
-    RIS_MRT = "RIS_MRT"
-
-
-class MessageType(StrEnum):
-    SNAPSHOT = "SNAPSHOT"
-    UPDATE = "UPDATE"
-    PEER_STATE = "PEER_STATE"
-    MINUTE_END = "MINUTE_END"
-
-
-class PeerState(StrEnum):
-    UP = "UP"
-    DOWN = "DOWN"
+from .schemas import Asn, MessageType, PeerState, Prefix, Source, Text
 
 
 class BgpRawMessage(BaseModel):
@@ -101,6 +79,11 @@ class BgpRawMessage(BaseModel):
             case MessageType.MINUTE_END:
                 problems += self._minute_end_violations()
         return problems
+
+    def kafka_key(self) -> bytes:
+        """run_id|collector|peer_ip, with an empty peer for MINUTE_END. Keys
+        decide partitions, so one peer's messages stay in order."""
+        return f"{self.run_id}|{self.collector}|{self.peer_ip or ''}".encode()
 
     def encode(self) -> bytes:
         """The message as bytes for Kafka: header, then Avro binary."""

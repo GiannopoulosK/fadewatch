@@ -2,9 +2,7 @@
 
 from pyspark.sql import SparkSession
 
-# Lets Spark read and write Delta tables, and run Delta's SQL commands.
-DELTA_EXTENSION = "io.delta.sql.DeltaSparkSessionExtension"
-DELTA_CATALOG = "org.apache.spark.sql.delta.catalog.DeltaCatalog"
+from .constants import DELTA_CATALOG, DELTA_EXTENSION
 
 
 def create_session(*, app_name: str) -> SparkSession:

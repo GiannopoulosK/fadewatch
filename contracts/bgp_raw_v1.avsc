@@ -2,7 +2,7 @@
   "type": "record",
   "name": "BgpRawMessage",
   "namespace": "fadewatch.bgp",
-  "doc": "One routing message on the bgp.raw.v1 topic, from a live feed or an archive replay. Messages are framed with Avro single-object encoding. This schema is frozen once messages exist: any change, even a compatible one, gets a new file and a new topic. Which fields are filled depends on message_type; fadewatch.contracts checks those rules before encoding.",
+  "doc": "One routing message on the bgp.raw.v1 topic, from a live feed or an archive replay. Messages are framed with Avro single-object encoding. The Kafka key is run_id|collector|peer_ip, with an empty peer for MINUTE_END. This schema is frozen once messages exist: any change, even a compatible one, gets a new file and a new topic. Which fields are filled depends on message_type; fadewatch.contracts checks those rules before encoding.",
   "fields": [
     {
       "name": "run_id",
@@ -46,7 +46,7 @@
     {
       "name": "event_time",
       "type": {"type": "long", "logicalType": "timestamp-micros"},
-      "doc": "When the collector recorded the message, in UTC. For MINUTE_END, the whole minute that is now complete."
+      "doc": "When the collector recorded the message, in UTC. For SNAPSHOT, the time of the snapshot, not when each route last changed. For MINUTE_END, the whole minute that is now complete."
     },
     {
       "name": "ingest_time",

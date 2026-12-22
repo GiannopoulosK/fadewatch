@@ -6,17 +6,9 @@ from contextlib import contextmanager
 
 import httpx
 
-logger = logging.getLogger(__name__)
+from .constants import RETRYABLE_ERRORS, RETRYABLE_STATUS_CODES
 
-RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
-# Failures that may pass on their own. Others, such as a URL without a scheme
-# (UnsupportedProtocol) or a proxy refusing the connection, fail the same way
-# every time, so they are raised at once.
-RETRYABLE_ERRORS: tuple[type[httpx.TransportError], ...] = (
-    httpx.TimeoutException,
-    httpx.NetworkError,
-    httpx.RemoteProtocolError,
-)
+logger = logging.getLogger(__name__)
 
 
 class RateLimiter:

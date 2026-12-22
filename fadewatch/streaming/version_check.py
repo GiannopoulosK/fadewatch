@@ -12,8 +12,10 @@ was interrupted is written again exactly once. The summary at the end counts
 rows and repeated (topic, partition, offset) combinations, and the job fails
 if there are any repeats.
 
+Kafka is found through KAFKA_BOOTSTRAP_SERVERS (see KafkaSettings).
+
     python -m fadewatch.streaming.version_check \\
-        --bootstrap-servers kafka:9092 --topic <topic> \\
+        --topic <topic> \\
         --table /lake/version_check --checkpoint /checkpoints/version_check
 """
 
@@ -23,10 +25,10 @@ from importlib.metadata import version
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import col
 
-from .session import create_session
+from fadewatch.integrations.kafka.settings import KafkaSettings
 
-# A Kafka message is identified by where it is stored.
-MESSAGE_KEY = ["topic", "partition", "offset"]
+from .constants import KAFKA_MESSAGE_KEY
+from .session import create_session
 
 
 def copy_topic(
@@ -50,7 +52,7 @@ def copy_topic(
         .option("maxOffsetsPerTrigger", max_offsets_per_trigger)
         .load()
         .select(
-            *MESSAGE_KEY,
+            *KAFKA_MESSAGE_KEY,
             "timestamp",
             col("key").cast("string").alias("key"),
             col("value").cast("string").alias("value"),
@@ -71,7 +73,7 @@ def summarise(*, spark: SparkSession, table: str) -> int:
     """Print versions and table counts; return the number of repeated messages."""
     copied = spark.read.format("delta").load(table)
     rows = copied.count()
-    repeats = rows - copied.select(*MESSAGE_KEY).distinct().count()
+    repeats = rows - copied.select(*KAFKA_MESSAGE_KEY).distinct().count()
     # Converting to pandas goes through Arrow, the third version to check.
     converted = len(copied.toPandas())
     java = spark.sql(
@@ -88,8 +90,12 @@ def main(*, argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Copy one Kafka topic into a Delta table."
     )
-    parser.add_argument("--bootstrap-servers", required=True)
-    parser.add_argument("--topic", required=True)
+    kafka = KafkaSettings()
+    parser.add_argument(
+        "--topic",
+        default=kafka.raw_topic,
+        help="topic to copy (default: %(default)s)",
+    )
     parser.add_argument("--table", required=True, help="Delta table folder")
     parser.add_argument("--checkpoint", required=True, help="checkpoint folder")
     parser.add_argument(
@@ -104,7 +110,7 @@ def main(*, argv: list[str] | None = None) -> int:
     try:
         copy_topic(
             spark=spark,
-            bootstrap_servers=args.bootstrap_servers,
+            bootstrap_servers=kafka.bootstrap_servers,
             topic=args.topic,
             table=args.table,
             checkpoint=args.checkpoint,
