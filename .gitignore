@@ -1,0 +1,18 @@
+# Downloaded routing data and pipeline output
+data/
+lake/
+checkpoints/
+*.part
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
