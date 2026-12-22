@@ -14,7 +14,11 @@ authors = [
     { name = "Konstantinos Giannopoulos", email = "giannopoulosk.data@gmail.com" }
 ]
 requires-python = "==3.13.*"
-dependencies = []
+dependencies = [
+    "httpx==0.29.0",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+]
 
 [dependency-groups]
 # Testing / linting. Installed by default with `uv sync`;
@@ -53,6 +57,7 @@ skips = [
 [tool.mypy]
 strict = true
 files = ["fadewatch", "tests"]
+plugins = ["pydantic.mypy"]
 
 # Pytest
 
@@ -92,6 +97,7 @@ select = [
     "T10",  # debugger calls
     "SIM",  # simplify
     "UP",   # pyupgrade
+    "TID",  # tidy imports: relative within a package, absolute across packages
     # "D",   # docstrings
     # "ERA", # commented-out code
     # "RUF",
@@ -121,6 +127,11 @@ classmethod-decorators = [
     "root_validator",
     "computed_field",
 ]
+
+[tool.ruff.lint.flake8-tidy-imports]
+# `from .constants import X` inside a package; `from ..x` is refused, so code
+# from another package is imported by its full name.
+ban-relative-imports = "parents"
 
 [tool.ruff.lint.isort]
 combine-as-imports = true
