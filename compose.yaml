@@ -1,7 +1,7 @@
 # Local Kafka for development: one broker and a web interface to inspect
-# messages.
+# messages, plus the Spark image the jobs run in.
 #
-#   docker compose up -d       start (data survives restarts)
+#   docker compose up -d       start Kafka (data survives restarts)
 #   docker compose down        stop; keeps the data
 #   docker compose down -v     stop and delete all Kafka data
 #
@@ -75,7 +75,7 @@ services:
         set -euo pipefail
         # bgp.raw.v1 starts with one partition: it keeps every message in
         # its original order, which makes the first pipeline easy to verify.
-        for topic in bgp.raw.v1 bgp.dead_letter.v1; do
+        for topic in bgp.raw.v1 bgp.dead-letter.v1; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 \
             --create --if-not-exists --topic "$$topic" \
             --partitions 1 --replication-factor 1 \
@@ -98,6 +98,26 @@ services:
     ports:
       - "127.0.0.1:${KAFKA_UI_PORT:-8089}:8080"
     restart: unless-stopped
+
+  # Spark jobs run on demand and exit; `up` does not start them. Create the
+  # lake/ and checkpoints/ folders first, or Docker creates them owned by
+  # root. For example:
+  #   docker compose run --rm spark python -m fadewatch.streaming.version_check \
+  #     --bootstrap-servers kafka:9092 --topic <topic> \
+  #     --table /lake/version_check --checkpoint /checkpoints/version_check
+  spark:
+    build:
+      context: .
+      dockerfile: docker/spark.Dockerfile
+    image: fadewatch-spark:dev
+    profiles: [jobs]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ./lake:/lake
+      - ./checkpoints:/checkpoints
+    restart: "no"
 
 volumes:
   kafka-data:
