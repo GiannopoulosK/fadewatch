@@ -117,6 +117,9 @@ services:
     environment:
       # Jobs find Kafka through KAFKA_* settings; inside Compose it is kafka:9092.
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Delta tables and checkpoints go to the mounted folders below.
+      STREAMING_LAKE_DIR: /lake
+      STREAMING_CHECKPOINTS_DIR: /checkpoints
     volumes:
       - ./lake:/lake
       - ./checkpoints:/checkpoints
