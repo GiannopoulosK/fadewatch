@@ -1,0 +1,103 @@
+# Local Kafka for development: one broker and a web interface to inspect
+# messages.
+#
+#   docker compose up -d       start (data survives restarts)
+#   docker compose down        stop; keeps the data
+#   docker compose down -v     stop and delete all Kafka data
+#
+# Ports are bound to localhost only. Change them in .env (see .env.example)
+# if they clash with something else on this machine:
+#   localhost:9094   Kafka, for code running on this machine (KAFKA_HOST_PORT)
+#   localhost:8089   web interface, read-only (KAFKA_UI_PORT)
+
+name: fadewatch
+
+x-kafka-image: &kafka-image apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+
+services:
+  kafka:
+    image: *kafka-image
+    # One node does both jobs: KRaft mode, so no ZooKeeper.
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # Storage is formatted with this ID on first start; it must not change
+      # while the volume exists.
+      CLUSTER_ID: yZlc4Ak4RQWCE_IzqxvnZA
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # INTERNAL for containers on this network (kafka:9092), HOST for code on
+      # this machine (localhost:KAFKA_HOST_PORT), CONTROLLER for KRaft itself.
+      KAFKA_LISTENERS: INTERNAL://:9092,HOST://:9094,CONTROLLER://:9093
+      # The HOST address must use the published port: it is where Kafka tells
+      # programs on this machine to reconnect.
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,HOST://localhost:${KAFKA_HOST_PORT:-9094}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # A single broker can only keep one copy of each internal topic.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Topics are created on purpose (kafka-init below), never by a typo.
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_NUM_PARTITIONS: 1
+      # Keep data by size, not by age. Replayed messages carry their original
+      # timestamps from years ago, so the default 7-day limit would delete
+      # them as soon as they arrive. 20 GB per partition stops a replay from
+      # filling the disk.
+      KAFKA_LOG_RETENTION_MS: -1
+      KAFKA_LOG_RETENTION_BYTES: 21474836480
+      KAFKA_HEAP_OPTS: -Xms1g -Xmx1g
+    ports:
+      - "127.0.0.1:${KAFKA_HOST_PORT:-9094}:9094"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 20s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  # Creates the topics once the broker is up, then exits. Safe to run again:
+  # an existing topic is left as it is.
+  kafka-init:
+    image: *kafka-image
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -euo pipefail
+        # bgp.raw.v1 starts with one partition: it keeps every message in
+        # its original order, which makes the first pipeline easy to verify.
+        for topic in bgp.raw.v1 bgp.dead_letter.v1; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 \
+            --create --if-not-exists --topic "$$topic" \
+            --partitions 1 --replication-factor 1 \
+            --config retention.ms=-1 --config retention.bytes=21474836480
+        done
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
+    restart: "no"
+
+  kafka-ui:
+    image: kafbat/kafka-ui:v1.5.1@sha256:c0585fdfed6a9b8adedc3b0965113d4a84f292d61e58a2c7dcc603394defb7d1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      # Look, don't touch: no deleting topics or messages from the browser.
+      KAFKA_CLUSTERS_0_READONLY: "true"
+      DYNAMIC_CONFIG_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${KAFKA_UI_PORT:-8089}:8080"
+    restart: unless-stopped
+
+volumes:
+  kafka-data:
