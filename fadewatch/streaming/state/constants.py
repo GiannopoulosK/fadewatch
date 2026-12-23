@@ -1,14 +1,17 @@
 APP_NAME = "state"
 
-# Where the output table and the checkpoint live, under the lake and
-# checkpoint folders. The checkpoint holds the route state.
-TABLE = "silver/prefix_visibility"
+# Where the tables and the checkpoint live, under the lake and checkpoint
+# folders. The checkpoint holds the route state.
+PREFIX_TABLE = "silver/prefix_visibility"
+NETWORK_TABLE = "gold/network_visibility"
 CHECKPOINT = "state/prefix_visibility"
 PARTITION_COLUMNS = ["run_id"]
 
-# Delta skips a write whose (txnAppId, txnVersion) it has already committed;
-# the app ID adds the streaming query's ID, as in the bronze job.
-TXN_APP_ID_PREFIX = "state-prefix-visibility"
+# Rows are written with a Delta MERGE on these keys, so writing a minute
+# again (a repeated batch, or a replay after a new checkpoint) replaces its
+# rows instead of adding a second copy.
+PREFIX_KEY = ["run_id", "collector", "prefix", "minute"]
+NETWORK_KEY = ["run_id", "collector", "asn", "minute"]
 
 # Watched prefixes are spread over this many buckets, with one state object
 # per (run_id, collector, bucket). Changing it would move prefixes to buckets
@@ -25,11 +28,24 @@ STATE_VERSION = 1
 IPV6_SEPARATOR = ":"
 
 # The Spark schemas of the saved state (one JSON document per bucket) and of
-# the output rows.
+# the bucket function's output rows.
 STATE_SCHEMA = "data string"
 OUTPUT_SCHEMA = (
     "run_id string, collector string, prefix string, minute timestamp, "
     "observers_with_route int, usable_observers int, visibility double"
+)
+# silver.prefix_visibility: the output rows with the network that owns the
+# prefix.
+PREFIX_TABLE_SCHEMA = (
+    "run_id string, collector string, prefix string, asn long, minute timestamp, "
+    "observers_with_route int, usable_observers int, visibility double"
+)
+# gold.network_visibility: one row per watched network and minute. Plain
+# facts only; deciding what counts as lost is the detector's job.
+NETWORK_TABLE_SCHEMA = (
+    "run_id string, collector string, asn long, network string, minute timestamp, "
+    "prefixes int, prefixes_with_no_route int, mean_visibility double, "
+    "min_visibility double, usable_observers int"
 )
 # The columns the bucket function receives, in this order.
 BUCKET_COLUMNS = [

@@ -15,11 +15,11 @@ from fadewatch.producers.replay.schemas import RunMetadata, RunStatus
 from fadewatch.streaming.state.bucket import advance, bucket_of
 from fadewatch.streaming.state.constants import BUCKETS
 from fadewatch.streaming.state.errors import (
-    ObserversNotFoundError,
     OutOfOrderError,
+    RunMetadataError,
     StateLayoutError,
 )
-from fadewatch.streaming.state.observers import RunObservers
+from fadewatch.streaming.state.runs import ReplayRuns
 from fadewatch.streaming.state.schemas import BucketRow, BucketState
 from fadewatch.streaming.state.updater import BucketUpdater
 
@@ -30,6 +30,7 @@ from .state_scenario import (
     O2,
     O3,
     OBSERVERS,
+    OWNERS,
     P1,
     P2,
     P3,
@@ -155,7 +156,13 @@ def test_buckets_are_stable() -> None:
     assert [bucket_of(prefix=p) for p in (P1, P2, P3)] == [3, 6, 7]
 
 
-def write_run(*, runs_dir: Path, run_id: str, observers: list[str]) -> None:
+def write_run(
+    *,
+    runs_dir: Path,
+    run_id: str,
+    observers: list[str],
+    owners: dict[str, int] | None = None,
+) -> None:
     metadata = RunMetadata(
         run_id=run_id,
         status=RunStatus.RUNNING,
@@ -166,32 +173,34 @@ def write_run(*, runs_dir: Path, run_id: str, observers: list[str]) -> None:
         update_files=108,
         peers=4,
         observers=observers,
-        watched_prefixes={P1: 32934, P2: 32934},
+        watched_prefixes=OWNERS if owners is None else owners,
     )
     (runs_dir / run_id).mkdir(parents=True)
     write_metadata(run_dir=runs_dir / run_id, metadata=metadata)
 
 
-def test_observers_come_from_the_run_metadata(tmp_path: Path) -> None:
+def test_observers_and_owners_come_from_the_run_metadata(tmp_path: Path) -> None:
     write_run(runs_dir=tmp_path, run_id=RUN_ID, observers=[O1, O2, O3])
-    observers = RunObservers(runs_dir=tmp_path)
+    runs = ReplayRuns(runs_dir=tmp_path)
 
-    assert observers.for_run(run_id=RUN_ID) == OBSERVERS
+    assert runs.observers(run_id=RUN_ID) == OBSERVERS
+    assert runs.owners(run_id=RUN_ID) == {P1: 32934, P2: 15169}
+    assert runs.network_names(run_id=RUN_ID)[15169] == "Google"
 
 
 def test_a_run_without_metadata_stops_the_job(tmp_path: Path) -> None:
-    observers = RunObservers(runs_dir=tmp_path)
+    runs = ReplayRuns(runs_dir=tmp_path)
 
-    with pytest.raises(ObserversNotFoundError, match="does not exist"):
-        observers.for_run(run_id="unknown-r1")
+    with pytest.raises(RunMetadataError, match="does not exist"):
+        runs.observers(run_id="unknown-r1")
 
 
 def test_a_run_without_observers_stops_the_job(tmp_path: Path) -> None:
     write_run(runs_dir=tmp_path, run_id=RUN_ID, observers=[])
-    observers = RunObservers(runs_dir=tmp_path)
+    runs = ReplayRuns(runs_dir=tmp_path)
 
-    with pytest.raises(ObserversNotFoundError, match="no usable observers"):
-        observers.for_run(run_id=RUN_ID)
+    with pytest.raises(RunMetadataError, match="no usable observers"):
+        runs.observers(run_id=RUN_ID)
 
 
 class FakeGroupState:
@@ -215,7 +224,7 @@ class FakeGroupState:
 
 def test_the_updater_restores_the_original_order(tmp_path: Path) -> None:
     write_run(runs_dir=tmp_path, run_id=RUN_ID, observers=[O1, O2, O3])
-    updater = BucketUpdater(observers=RunObservers(runs_dir=tmp_path))
+    updater = BucketUpdater(runs=ReplayRuns(runs_dir=tmp_path))
     frame = pd.DataFrame(bucket_rows(), columns=list(BucketRow._fields))
     shuffled = frame.sample(frac=1, random_state=7)
     # Spark hands a group's rows over in chunks, in no particular order.

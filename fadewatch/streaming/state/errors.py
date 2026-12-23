@@ -16,6 +16,11 @@ class StateLayoutError(StateJobError):
     it anyway would silently lose or misplace routes."""
 
 
-class ObserversNotFoundError(StateJobError):
-    """The usable observers of a run are not known, so its visibility cannot
-    be calculated."""
+class RunMetadataError(StateJobError):
+    """A run's metadata is missing or incomplete, so its usable observers or
+    its prefixes' owners are not known."""
+
+
+class MissingOwnerError(StateJobError):
+    """A watched prefix has no owner in the run's metadata. Its rows would be
+    left out of the network table, hiding part of that network."""

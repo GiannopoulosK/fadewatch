@@ -35,6 +35,8 @@ O1, O2, O3, O9 = "10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.9"
 OBSERVERS = frozenset({O1, O2, O3})
 P1, P2, P3, P6 = "157.240.0.0/16", "185.60.216.0/22", "8.8.8.0/24", "2a03:2880::/32"
 SNAPSHOT_TIME = datetime(2021, 10, 4, 15, 40, tzinfo=UTC)
+# The network that owns each watched prefix: Facebook and Google.
+OWNERS = {P1: 32934, P2: 15169}
 A, W = "A", "W"
 
 

@@ -39,7 +39,12 @@ def main(*, argv: list[str] | None = None) -> int:
     try:
         job = StateJob(spark=spark, kafka=KafkaSettings(), settings=settings)
         query = job.start(available_now=args.available_now)
-        logging.info("State: %s -> %s", job.checkpoint_path, job.table_path)
+        logging.info(
+            "State: %s -> %s, %s",
+            job.checkpoint_path,
+            job.prefix_table_path,
+            job.network_table_path,
+        )
         query.awaitTermination()
     finally:
         spark.stop()

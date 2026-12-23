@@ -5,7 +5,7 @@ import pandas as pd
 from pyspark.sql.streaming.state import GroupState
 
 from .bucket import advance
-from .observers import RunObservers
+from .runs import ReplayRuns
 from .schemas import BucketRow, BucketState, VisibilityRow
 
 
@@ -17,8 +17,8 @@ class BucketUpdater:
     Python workers, and the job holds the Spark session, which cannot travel.
     """
 
-    def __init__(self, *, observers: RunObservers) -> None:
-        self._observers = observers
+    def __init__(self, *, runs: ReplayRuns) -> None:
+        self._runs = runs
 
     # Spark calls it positionally with (key, frames, state).
     def __call__(
@@ -37,7 +37,7 @@ class BucketUpdater:
             rows=rows[list(BucketRow._fields)].itertuples(
                 index=False, name="BucketRow"
             ),
-            observers=self._observers.for_run(run_id=run_id),
+            observers=self._runs.observers(run_id=run_id),
             run_id=run_id,
             collector=collector,
         )
