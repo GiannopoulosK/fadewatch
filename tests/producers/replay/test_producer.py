@@ -15,7 +15,11 @@ from fadewatch.integrations.kafka.errors import (
 from fadewatch.integrations.kafka.settings import KafkaSettings
 from fadewatch.integrations.ris.schemas import DownloadedFile, RisArchiveFile
 from fadewatch.integrations.ris.service import RisArchiveService
-from fadewatch.producers.replay.errors import EmptyFileError, RunExistsError
+from fadewatch.producers.replay.errors import (
+    EmptyFileError,
+    RunExistsError,
+    TopicChangedError,
+)
 from fadewatch.producers.replay.producer import ReplayProducer
 from fadewatch.producers.replay.runs import next_run_id
 from fadewatch.producers.replay.schemas import (
@@ -128,17 +132,26 @@ class FakeReader:
 
 
 class FakePublisher:
-    def __init__(self, *, topics: tuple[str, ...] = ("bgp.raw.v1",)) -> None:
+    def __init__(
+        self, *, topics: tuple[str, ...] = ("bgp.raw.v1",), partitions: int = 1
+    ) -> None:
         self.topics = topics
+        self.partitions = partitions
         self.sent: list[tuple[str, bytes, bytes]] = []
+        # The partition asked for with each message in sent; None: by key.
+        self.targets: list[int | None] = []
         self.flushed = False
 
-    def check_topic(self, *, topic: str) -> None:
+    def topic_partitions(self, *, topic: str) -> int:
         if topic not in self.topics:
             raise KafkaTopicMissingError(message=f"topic {topic} does not exist")
+        return self.partitions
 
-    def publish(self, *, topic: str, key: bytes, value: bytes) -> None:
+    def publish(
+        self, *, topic: str, key: bytes, value: bytes, partition: int | None = None
+    ) -> None:
         self.sent.append((topic, key, value))
+        self.targets.append(partition)
 
     def flush(self) -> None:
         self.flushed = True
@@ -281,10 +294,12 @@ class FailingPublisher(FakePublisher):
         super().__init__()
         self.fail_after = fail_after
 
-    def publish(self, *, topic: str, key: bytes, value: bytes) -> None:
+    def publish(
+        self, *, topic: str, key: bytes, value: bytes, partition: int | None = None
+    ) -> None:
         if len(self.sent) == self.fail_after:
             raise KafkaDeliveryError(message="broker went away")
-        super().publish(topic=topic, key=key, value=value)
+        super().publish(topic=topic, key=key, value=value, partition=partition)
 
 
 def test_an_interrupted_run_stays_running_and_the_next_gets_a_new_id(
@@ -345,3 +360,59 @@ def test_speed_spaces_messages_by_event_time(tmp_path: Path) -> None:
 
     elapsed = (datetime.now(UTC) - began).total_seconds()
     assert 0.07 <= elapsed < 2
+
+
+def test_markers_go_to_every_partition_and_changes_by_key(tmp_path: Path) -> None:
+    one, three = FakePublisher(), FakePublisher(partitions=3)
+
+    first = make(tmp_path=tmp_path, publisher=one).run(
+        incident=INCIDENT, run_id="test-r1", speed=None
+    )
+    second = make(tmp_path=tmp_path, publisher=three).run(
+        incident=INCIDENT, run_id="test-r2", speed=None
+    )
+
+    messages = three.messages()
+    markers = [
+        (m.sequence, target)
+        for m, target in zip(messages, three.targets, strict=True)
+        if m.message_type == MessageType.MINUTE_END
+    ]
+    # 10 markers, each sent 3 times in a row with one sequence number.
+    assert len(markers) == 30
+    assert [target for _, target in markers] == [0, 1, 2] * 10
+    assert len({sequence for sequence, _ in markers}) == 10
+    others = [
+        target
+        for m, target in zip(messages, three.targets, strict=True)
+        if m.message_type != MessageType.MINUTE_END
+    ]
+    assert set(others) == {None}
+    # The run itself is the same: same counts, same checksum.
+    assert second.partitions == 3
+    assert first.partitions == 1
+    assert second.counts == first.counts
+    assert second.content_sha256 == first.content_sha256
+
+
+class GrowingPublisher(FakePublisher):
+    """Someone adds a partition to the topic while the run is publishing."""
+
+    def publish(
+        self, *, topic: str, key: bytes, value: bytes, partition: int | None = None
+    ) -> None:
+        super().publish(topic=topic, key=key, value=value, partition=partition)
+        self.partitions = 3
+
+
+def test_a_partition_added_during_the_run_leaves_it_incomplete(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(TopicChangedError, match="from 2 to 3 partitions"):
+        make(tmp_path=tmp_path, publisher=GrowingPublisher(partitions=2)).run(
+            incident=INCIDENT, run_id="test-r1", speed=None
+        )
+
+    saved = json.loads((tmp_path / "runs" / "test-r1" / "metadata.json").read_text())
+    assert saved["status"] == "running"
+    assert saved["partitions"] == 2

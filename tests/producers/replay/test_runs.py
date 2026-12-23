@@ -119,8 +119,14 @@ def test_metadata_is_written_as_json(tmp_path: Path) -> None:
     write_metadata(run_dir=tmp_path, metadata=metadata)
 
     saved = json.loads((tmp_path / "metadata.json").read_text())
-    assert saved["metadata_version"] == 1
+    assert saved["metadata_version"] == 2
+    assert saved["partitions"] == 1
     assert saved["status"] == "running"
     assert saved["incident"]["name"] == "facebook-2021"
     assert RunMetadata.model_validate(saved) == metadata
     assert not (tmp_path / "metadata.json.tmp").exists()
+
+    # A version 1 file has no partition count: those runs used one partition.
+    del saved["partitions"]
+    saved["metadata_version"] = 1
+    assert RunMetadata.model_validate(saved).partitions == 1

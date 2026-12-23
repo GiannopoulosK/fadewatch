@@ -82,7 +82,8 @@ class BgpRawMessage(BaseModel):
 
     def kafka_key(self) -> bytes:
         """run_id|collector|peer_ip, with an empty peer for MINUTE_END. Keys
-        decide partitions, so one peer's messages stay in order."""
+        decide partitions, so one peer's messages stay in order. The replay
+        producer sends MINUTE_END to every partition instead."""
         return f"{self.run_id}|{self.collector}|{self.peer_ip or ''}".encode()
 
     def encode(self) -> bytes:

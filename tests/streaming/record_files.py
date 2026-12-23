@@ -11,6 +11,8 @@ from pyspark.sql import SparkSession
 from fadewatch.contracts.bgp_raw import BgpRawMessage
 from fadewatch.streaming.state.job import StateJob
 
+from .partitioned import KafkaRecord
+
 RECORD_SCHEMA = (
     "topic string, partition int, offset long, timestamp timestamp, "
     "key binary, value binary"
@@ -21,13 +23,16 @@ def write_records(
     *,
     spark: SparkSession,
     folder: Path,
-    messages: Sequence[BgpRawMessage],
+    messages: Sequence[BgpRawMessage] = (),
+    records: Sequence[KafkaRecord] = (),
     raw_values: Sequence[bytes] = (),
 ) -> None:
-    """Append the messages, then any raw (undecodable) values, as one file."""
+    """Append the messages (in partition 0), the records (in their own
+    partitions), then any raw (undecodable) values, as one file."""
+    every = [KafkaRecord(partition=0, message=m) for m in messages] + list(records)
     rows = [
-        ("bgp.raw.v1", 0, m.sequence, datetime.now(UTC), m.kafka_key(), m.encode())
-        for m in messages
+        ("bgp.raw.v1", p, m.sequence, datetime.now(UTC), m.kafka_key(), m.encode())
+        for p, m in every
     ] + [
         ("bgp.raw.v1", 0, -1, datetime.now(UTC), b"bad", value) for value in raw_values
     ]

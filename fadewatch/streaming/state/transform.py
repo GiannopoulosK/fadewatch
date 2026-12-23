@@ -19,8 +19,14 @@ def bucket_rows(*, decoded: DataFrame) -> DataFrame:
     not use them yet (a lost peer is a lost observer, which is a question
     for observer selection, not for route state). Messages that do not
     decode are the bronze job's to report.
+
+    Every row keeps the Kafka partition its message came from: a topic with
+    several partitions has one copy of each marker per partition, and the
+    bucket waits for all of them.
     """
-    messages = decoded.where(col("dead_letter_reason").isNull()).select("message.*")
+    messages = decoded.where(col("dead_letter_reason").isNull()).select(
+        "message.*", "kafka_partition"
+    )
     common = [
         "run_id",
         "collector",
@@ -28,6 +34,7 @@ def bucket_rows(*, decoded: DataFrame) -> DataFrame:
         "sequence",
         "event_time",
         "peer_ip",
+        "kafka_partition",
     ]
 
     routes = messages.where(

@@ -73,8 +73,10 @@ services:
     command:
       - |
         set -euo pipefail
-        # bgp.raw.v1 starts with one partition: it keeps every message in
-        # its original order, which makes the first pipeline easy to verify.
+        # bgp.raw.v1 has one partition, which keeps every message in its
+        # original order. The pipeline also works with several (each minute
+        # marker goes to every partition), but six measured no faster on a
+        # single broker, and they spread the traffic unevenly by peer.
         for topic in bgp.raw.v1 bgp.dead-letter.v1; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 \
             --create --if-not-exists --topic "$$topic" \

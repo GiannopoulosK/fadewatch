@@ -48,6 +48,7 @@ def run(
         state=state if state is not None else BucketState(),
         rows=rows,
         observers=OBSERVERS,
+        partitions=1,
         run_id=RUN_ID,
         collector=COLLECTOR,
     )
@@ -63,6 +64,7 @@ def test_rows_carry_the_share_and_the_number_of_observers() -> None:
         state=BucketState(),
         rows=bucket_rows(),
         observers=OBSERVERS,
+        partitions=1,
         run_id=RUN_ID,
         collector=COLLECTOR,
     )
@@ -94,11 +96,12 @@ def test_unwatched_prefixes_never_enter_the_state() -> None:
     assert set(state.routes) == {P1, P2}
     assert P3 not in state.routes
     assert state.routes[P2] == set()  # kept, so it still gets a value
-    assert state.last_sequence == 20
+    assert state.last_sequence == {0: 20}
+    assert state.waiting == []  # the last marker closed everything
 
 
 def test_a_message_older_than_the_state_stops_the_job() -> None:
-    state = BucketState(last_sequence=10)
+    state = BucketState(last_sequence={0: 10})
     late = BucketRow(
         message_type=MessageType.UPDATE,
         sequence=9,
@@ -106,9 +109,12 @@ def test_a_message_older_than_the_state_stops_the_job() -> None:
         peer_ip=O1,
         prefix=P1,
         kind="W",
+        kafka_partition=0,
     )
 
-    with pytest.raises(OutOfOrderError, match="sequence 9 arrived after 10"):
+    with pytest.raises(
+        OutOfOrderError, match="sequence 9 arrived after 10 in partition 0"
+    ):
         run(rows=[late], state=state)
 
 
@@ -120,6 +126,7 @@ def test_peer_state_messages_do_not_reach_a_bucket() -> None:
         peer_ip=O1,
         prefix=None,
         kind=None,
+        kafka_partition=0,
     )
 
     with pytest.raises(ValueError, match="unexpected message type"):
@@ -127,26 +134,46 @@ def test_peer_state_messages_do_not_reach_a_bucket() -> None:
 
 
 def test_state_is_saved_as_versioned_json() -> None:
-    state = BucketState(routes={P1: {O2, O1}, P2: set()}, last_sequence=7)
+    waiting = BucketRow(
+        message_type=MessageType.UPDATE,
+        sequence=9,
+        event_time=datetime(2021, 10, 4, 15, 41, 30, tzinfo=UTC),
+        peer_ip=O3,
+        prefix=P2,
+        kind="A",
+        kafka_partition=1,
+    )
+    state = BucketState(
+        routes={P1: {O2, O1}, P2: set()},
+        last_sequence={0: 8, 1: 9},
+        last_marker={0: 7, 1: 7},
+        waiting=[waiting],
+        applied_through=7,
+    )
 
     saved = json.loads(state.to_json())
 
     assert saved == {
-        "version": 1,
+        "version": 2,
         "buckets": BUCKETS,
-        "last_sequence": 7,
         "routes": {P1: [O1, O2], P2: []},
+        "last_sequence": {"0": 8, "1": 9},
+        "last_marker": {"0": 7, "1": 7},
+        "waiting": [
+            ["UPDATE", 9, "2021-10-04T15:41:30+00:00", O3, P2, "A", 1],
+        ],
+        "applied_through": 7,
     }
     assert BucketState.from_json(data=state.to_json()) == state
 
 
-@pytest.mark.parametrize(("version", "buckets"), [(2, BUCKETS), (1, BUCKETS * 2)])
+@pytest.mark.parametrize(("version", "buckets"), [(1, BUCKETS), (2, BUCKETS * 2)])
 def test_state_with_another_layout_is_refused(version: int, buckets: int) -> None:
     data = json.dumps(
         {"version": version, "buckets": buckets, "last_sequence": 0, "routes": {}}
     )
 
-    with pytest.raises(StateLayoutError, match="this code reads version 1"):
+    with pytest.raises(StateLayoutError, match="this code reads version 2"):
         BucketState.from_json(data=data)
 
 
@@ -162,12 +189,14 @@ def write_run(
     run_id: str,
     observers: list[str],
     owners: dict[str, int] | None = None,
+    partitions: int = 1,
 ) -> None:
     metadata = RunMetadata(
         run_id=run_id,
         status=RunStatus.RUNNING,
         incident=load_incident(incidents_dir=INCIDENTS, name="facebook-2021"),
         topic="bgp.raw.v1",
+        partitions=partitions,
         started_at=datetime(2026, 12, 22, 17, 0, tzinfo=UTC),
         snapshot_file="bview.20211004.0800.gz",
         update_files=108,
@@ -240,4 +269,4 @@ def test_the_updater_restores_the_original_order(tmp_path: Path) -> None:
         for row in output.itertuples()
     }
     assert got == EXPECTED
-    assert BucketState.from_json(data=state.get[0]).last_sequence == 20
+    assert BucketState.from_json(data=state.get[0]).last_sequence == {0: 20}

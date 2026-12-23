@@ -27,6 +27,11 @@ class ReplayRuns:
             raise RunMetadataError(message=f"run {run_id} lists no usable observers")
         return frozenset(observers)
 
+    def partitions(self, *, run_id: str) -> int:
+        """Partitions of the run's topic: each sends its own copy of every
+        MINUTE_END marker."""
+        return self._metadata(run_id=run_id).partitions
+
     def owners(self, *, run_id: str) -> dict[str, int]:
         """Each watched prefix and the network (ASN) it belongs to."""
         return dict(self._metadata(run_id=run_id).watched_prefixes)

@@ -5,7 +5,7 @@ from typing import Self
 
 from confluent_kafka import KafkaError, Message, Producer
 
-from .constants import PRODUCER_GUARANTEES, QUEUE_FULL_WAIT_SECONDS
+from .constants import ANY_PARTITION, PRODUCER_GUARANTEES, QUEUE_FULL_WAIT_SECONDS
 from .errors import KafkaDeliveryError, KafkaFlushTimeoutError, KafkaTopicMissingError
 from .protocols import ProducerLike
 from .settings import KafkaSettings
@@ -38,8 +38,9 @@ class KafkaPublisher:
         self._failure: str | None = None
         self.delivered = 0
 
-    def check_topic(self, *, topic: str) -> None:
-        """Raise KafkaTopicMissingError unless the broker has this topic."""
+    def topic_partitions(self, *, topic: str) -> int:
+        """How many partitions the topic has; KafkaTopicMissingError if the
+        broker does not have it."""
         metadata = self._producer.list_topics(
             topic=topic, timeout=self._settings.timeout_seconds
         )
@@ -49,14 +50,25 @@ class KafkaPublisher:
                 message=f"topic {topic} does not exist on "
                 f"{self._settings.bootstrap_servers}"
             )
+        return len(found.partitions)
 
-    def publish(self, *, topic: str, key: bytes, value: bytes) -> None:
-        """Queue one message, after checking no earlier message was lost."""
+    def publish(
+        self, *, topic: str, key: bytes, value: bytes, partition: int | None = None
+    ) -> None:
+        """Queue one message, after checking no earlier message was lost.
+
+        Without a partition, the key decides it, so messages with the same key
+        stay in order. Give one only to reach every partition on purpose.
+        """
         self._raise_if_failed()
         while True:
             try:
                 self._producer.produce(
-                    topic=topic, value=value, key=key, on_delivery=self._on_delivery
+                    topic=topic,
+                    value=value,
+                    key=key,
+                    partition=ANY_PARTITION if partition is None else partition,
+                    on_delivery=self._on_delivery,
                 )
                 break
             except BufferError:

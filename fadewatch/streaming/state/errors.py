@@ -11,6 +11,12 @@ class OutOfOrderError(StateJobError):
     and with it the visibility of every later minute."""
 
 
+class UnknownPartitionError(StateJobError):
+    """A message came from a Kafka partition the run's metadata does not count
+    (the topic grew after the run started). Its minute markers cannot all be
+    expected, so no minute could be closed safely."""
+
+
 class StateLayoutError(StateJobError):
     """Saved state has another version or bucket count than this code. Reading
     it anyway would silently lose or misplace routes."""

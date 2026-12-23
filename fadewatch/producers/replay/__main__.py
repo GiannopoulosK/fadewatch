@@ -77,7 +77,8 @@ def main(*, argv: list[str] | None = None) -> int:
     print(
         f"{run_id}: {counts.messages:,} messages to {metadata.topic} "
         f"({counts.snapshot_messages:,} snapshot, {counts.update_messages:,} "
-        f"update, {counts.minute_end_messages:,} minute end); "
+        f"update, {counts.minute_end_messages:,} minute end, each to "
+        f"{metadata.partitions} partitions); "
         f"{counts.route_changes:,} route changes; content {metadata.content_sha256}"
     )
     return 0

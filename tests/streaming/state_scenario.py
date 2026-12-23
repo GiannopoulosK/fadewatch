@@ -98,6 +98,7 @@ def bucket_rows() -> list[BucketRow]:
                     peer_ip=None,
                     prefix=None,
                     kind=None,
+                    kafka_partition=0,
                 )
             )
         rows.extend(
@@ -108,6 +109,7 @@ def bucket_rows() -> list[BucketRow]:
                 peer_ip=peer,
                 prefix=prefix,
                 kind=kind,
+                kafka_partition=0,
             )
             for prefix in prefixes
             if ":" not in prefix

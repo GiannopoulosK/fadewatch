@@ -4,6 +4,11 @@ Order is the point. Archive files are parsed in parallel, but messages are
 published strictly in file order, and every message gets the next sequence
 number. Each minute ends with a MINUTE_END marker, so consumers know when a
 minute is complete.
+
+A topic with several partitions keeps order only within each partition. The
+message key sends all of a peer's messages to one partition, and each marker
+is copied to every partition, so a consumer that has the marker from all of
+them has every change before it.
 """
 
 import logging
@@ -22,7 +27,7 @@ from fadewatch.integrations.ris.service import RisArchiveService
 from fadewatch.reference.rules import usable_observers
 
 from .constants import DEFAULT_EXECUTOR, FILES_AHEAD_PER_WORKER, RUN_SPECIFIC_FIELDS
-from .errors import EmptyFileError
+from .errors import EmptyFileError, TopicChangedError
 from .mrt import BgpkitReader
 from .protocols import Archive, Publisher, Reader
 from .runs import create_run_dir, write_metadata
@@ -65,7 +70,7 @@ class ReplayProducer:
         """Replay the incident as run_id. speed=None publishes as fast as
         possible; 60 plays one hour of events per minute."""
         topic = self._kafka.raw_topic
-        self._publisher.check_topic(topic=topic)
+        partitions = self._publisher.topic_partitions(topic=topic)
         snapshot_file = RisArchiveService.snapshot_file(
             collector=incident.collector, at=incident.snapshot
         )
@@ -80,7 +85,13 @@ class ReplayProducer:
         )
         run_dir = create_run_dir(runs_dir=self._settings.runs_dir, run_id=run_id)
         started_at = datetime.now(UTC)
-        logger.info("Run %s: %d update files", run_id, len(update_files))
+        logger.info(
+            "Run %s: %d update files, to %s (%d partitions)",
+            run_id,
+            len(update_files),
+            topic,
+            partitions,
+        )
         downloaded = self._archive.download_all(
             files=[snapshot_file, *update_files], data_dir=self._settings.data_dir
         )
@@ -104,6 +115,7 @@ class ReplayProducer:
                 status=RunStatus.RUNNING,
                 incident=incident,
                 topic=topic,
+                partitions=partitions,
                 started_at=started_at,
                 snapshot_file=snapshot_file.name,
                 update_files=len(update_files),
@@ -123,6 +135,7 @@ class ReplayProducer:
             emitter = _Emitter(
                 publisher=self._publisher,
                 topic=topic,
+                partitions=partitions,
                 run_id=run_id,
                 incident=incident,
                 speed=speed,
@@ -153,6 +166,12 @@ class ReplayProducer:
                     emitter.emit_group(event_time=item[0], group=item[1])
 
         self._publisher.flush()
+        now = self._publisher.topic_partitions(topic=topic)
+        if now != partitions:
+            raise TopicChangedError(
+                message=f"{topic} went from {partitions} to {now} partitions "
+                f"during run {run_id}; replay it as a new run"
+            )
         metadata = metadata.model_copy(
             update={
                 "status": RunStatus.COMPLETE,
@@ -228,12 +247,14 @@ class _Emitter:
         *,
         publisher: Publisher,
         topic: str,
+        partitions: int,
         run_id: str,
         incident: Incident,
         speed: float | None,
     ) -> None:
         self._publisher = publisher
         self._topic = topic
+        self._partitions = partitions
         self._run_id = run_id
         self._collector = incident.collector
         self._start = incident.snapshot
@@ -285,9 +306,15 @@ class _Emitter:
             as_path=as_path,
             origin_asns=list(origin_asns),
         )
-        self._publisher.publish(
-            topic=self._topic, key=message.kafka_key(), value=message.encode()
-        )
+        key, value = message.kafka_key(), message.encode()
+        if message_type == MessageType.MINUTE_END:
+            # One copy per partition, all with the same sequence number.
+            for partition in range(self._partitions):
+                self._publisher.publish(
+                    topic=self._topic, key=key, value=value, partition=partition
+                )
+        else:
+            self._publisher.publish(topic=self._topic, key=key, value=value)
         self.digest.update(
             message.model_dump_json(exclude=RUN_SPECIFIC_FIELDS).encode() + b"\n"
         )

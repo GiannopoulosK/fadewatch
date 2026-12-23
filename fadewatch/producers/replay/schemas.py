@@ -93,6 +93,9 @@ class RunStatus(StrEnum):
 
 
 class RunCounts(BaseModel):
+    """Messages as the run produced them. Each MINUTE_END is one message here,
+    although it goes to every partition of the topic."""
+
     snapshot_messages: int = 0
     update_messages: int = 0
     minute_end_messages: int = 0
@@ -112,6 +115,10 @@ class RunMetadata(BaseModel):
     status: RunStatus
     incident: Incident
     topic: str
+    # Partitions of the topic. Every MINUTE_END marker goes to each of them,
+    # so a consumer knows how many copies to wait for. Version 1 files lack
+    # it: those runs all went to a one-partition topic.
+    partitions: int = Field(default=1, ge=1)
     started_at: AwareDatetime
     finished_at: AwareDatetime | None = None
     snapshot_file: str

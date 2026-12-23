@@ -25,6 +25,12 @@ class EmptyFileError(ReplayError):
     replaying past it would hide a gap."""
 
 
+class TopicChangedError(ReplayError):
+    """The topic's partition count changed during the run. A new partition
+    received no MINUTE_END markers, so consumers could never close a minute
+    safely; the run stays incomplete."""
+
+
 class LateChangeError(ReplayError):
     """A change is older than a minute already declared complete. Publishing it
     would break the promise of the MINUTE_END marker."""

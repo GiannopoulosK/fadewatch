@@ -11,3 +11,7 @@ PRODUCER_GUARANTEES: dict[str, str | int | bool] = {
 # When the producer's local queue is full, wait this long for it to drain
 # before trying again.
 QUEUE_FULL_WAIT_SECONDS = 0.5
+
+# librdkafka's "unassigned partition" (RD_KAFKA_PARTITION_UA): the client's
+# partitioner chooses from the message key. confluent-kafka does not export it.
+ANY_PARTITION = -1

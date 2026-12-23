@@ -38,6 +38,7 @@ class BucketUpdater:
                 index=False, name="BucketRow"
             ),
             observers=self._runs.observers(run_id=run_id),
+            partitions=self._runs.partitions(run_id=run_id),
             run_id=run_id,
             collector=collector,
         )

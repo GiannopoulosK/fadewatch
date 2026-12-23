@@ -1,3 +1,5 @@
+from fadewatch.contracts.schemas import MessageType
+
 APP_NAME = "state"
 
 # Where the tables and the checkpoint live, under the lake and checkpoint
@@ -21,7 +23,13 @@ NETWORK_KEY = ["run_id", "collector", "asn", "minute"]
 BUCKETS = 8
 
 # Version of the saved bucket state. Change it with any change to its layout.
-STATE_VERSION = 1
+# 2: order checked per Kafka partition; rows wait for every partition's marker.
+STATE_VERSION = 2
+
+# The message types that reach a bucket. PEER_STATE is dropped before.
+BUCKET_TYPES = frozenset(
+    {MessageType.SNAPSHOT, MessageType.UPDATE, MessageType.MINUTE_END}
+)
 
 # IPv6 prefixes contain a colon. The watchlist comes from the IPv4 snapshot,
 # so IPv6 changes are dropped before they are spread over the buckets.
@@ -58,4 +66,5 @@ BUCKET_COLUMNS = [
     "peer_ip",
     "prefix",
     "kind",
+    "kafka_partition",
 ]

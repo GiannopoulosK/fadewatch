@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 
 from fadewatch.integrations.kafka.client import KafkaPublisher
-from fadewatch.integrations.kafka.constants import PRODUCER_GUARANTEES
+from fadewatch.integrations.kafka.constants import ANY_PARTITION, PRODUCER_GUARANTEES
 from fadewatch.integrations.kafka.errors import (
     KafkaDeliveryError,
     KafkaFlushTimeoutError,
@@ -38,14 +38,22 @@ class FakeProducer:
         self.topics = topics if topics is not None else {}
         self.queue: list[tuple[str, bytes, bytes, Any]] = []
         self.sent: list[tuple[str, bytes, bytes]] = []
+        self.partitions: list[int] = []
         self.polls: list[float] = []
 
     def produce(
-        self, *, topic: str, value: bytes, key: bytes, on_delivery: Any
+        self,
+        *,
+        topic: str,
+        value: bytes,
+        key: bytes,
+        partition: int,
+        on_delivery: Any,
     ) -> None:
         if self.full_times:
             self.full_times -= 1
             raise BufferError("queue full")
+        self.partitions.append(partition)
         self.queue.append((topic, key, value, on_delivery))
 
     def poll(self, *, timeout: float) -> int:
@@ -139,13 +147,26 @@ def test_missing_topic_is_reported(topics: dict[str, Any]) -> None:
     publisher = make(producer=FakeProducer(topics=topics))
 
     with pytest.raises(KafkaTopicMissingError, match="bgp.raw.v1 does not exist"):
-        publisher.check_topic(topic="bgp.raw.v1")
+        publisher.topic_partitions(topic="bgp.raw.v1")
 
 
-def test_existing_topic_passes() -> None:
-    topics = {"bgp.raw.v1": SimpleNamespace(error=None)}
+def test_an_existing_topic_gives_its_partition_count() -> None:
+    partitions = {n: SimpleNamespace(id=n) for n in range(6)}
+    topics = {"bgp.raw.v1": SimpleNamespace(error=None, partitions=partitions)}
 
-    make(producer=FakeProducer(topics=topics)).check_topic(topic="bgp.raw.v1")
+    publisher = make(producer=FakeProducer(topics=topics))
+
+    assert publisher.topic_partitions(topic="bgp.raw.v1") == 6
+
+
+def test_the_key_picks_the_partition_unless_one_is_given() -> None:
+    producer = FakeProducer()
+
+    with make(producer=producer) as publisher:
+        publisher.publish(topic="t", key=b"k", value=b"by key")
+        publisher.publish(topic="t", key=b"k", value=b"to 4", partition=4)
+
+    assert producer.partitions == [ANY_PARTITION, 4]
 
 
 def test_guarantees_are_fixed() -> None:

@@ -21,7 +21,7 @@ FILES_AHEAD_PER_WORKER = 2
 
 METADATA_FILE = "metadata.json"
 # Raise when the layout of metadata.json changes.
-METADATA_VERSION = 1
+METADATA_VERSION = 2
 
 # Run IDs are <incident>-r<number>, numbered from 1.
 RUN_ID_FORMAT = "{incident}-r{number}"
