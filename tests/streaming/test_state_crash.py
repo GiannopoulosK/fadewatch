@@ -109,7 +109,11 @@ def test_a_killed_job_gives_the_same_results_after_a_restart(
         assert restarted.wait(timeout=150) == 0
 
     assert killed_after < FILES
-    assert finished_batches(job=job) == FILES
+    # Not always FILES batches: if the kill lands after Spark's file source
+    # has logged the next file but before the batch's offsets are written,
+    # the restart treats that file as seen and its first batch reads two.
+    # Every file is still read once, which the comparison below proves.
+    assert finished_batches(job=job) > killed_after
     assert_same_as_reference(spark=spark, job=job)
 
 
