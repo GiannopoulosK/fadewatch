@@ -5,7 +5,7 @@ micro-batch, so the test controls where batches start and stop.
 """
 
 import shutil
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -21,6 +21,7 @@ from fadewatch.streaming.state.job import StateJob
 from fadewatch.streaming.state.runs import ReplayRuns
 from fadewatch.streaming.state.writer import VisibilityWriter
 
+from .record_files import run_until_caught_up, write_records
 from .state_scenario import (
     COLLECTOR,
     EXPECTED,
@@ -36,11 +37,6 @@ from .state_scenario import (
 )
 from .test_state_bucket import write_run
 
-RECORD_SCHEMA = (
-    "topic string, partition int, offset long, timestamp timestamp, "
-    "key binary, value binary"
-)
-
 
 def make_job(*, spark: SparkSession, tmp_path: Path) -> StateJob:
     write_run(runs_dir=tmp_path / "runs", run_id=RUN_ID, observers=[O1, O2, O3])
@@ -54,23 +50,7 @@ def make_job(*, spark: SparkSession, tmp_path: Path) -> StateJob:
 
 def add_records(*, spark: SparkSession, folder: Path, first: int, last: int) -> None:
     """Write messages first..last-1 as one Parquet file of Kafka records."""
-    rows = [
-        ("bgp.raw.v1", 0, m.sequence, datetime.now(UTC), m.kafka_key(), m.encode())
-        for m in messages()[first:last]
-    ]
-    spark.createDataFrame(rows, RECORD_SCHEMA).coalesce(1).write.mode("append").parquet(
-        str(folder)
-    )
-
-
-def run_until_caught_up(*, spark: SparkSession, job: StateJob, folder: Path) -> None:
-    records = (
-        spark.readStream.schema(RECORD_SCHEMA)
-        .option("maxFilesPerTrigger", 1)
-        .parquet(str(folder))
-    )
-    query = job.writer(records=records).trigger(availableNow=True).start()
-    query.awaitTermination()
+    write_records(spark=spark, folder=folder, messages=messages()[first:last])
 
 
 def stored(*, spark: SparkSession, job: StateJob) -> DataFrame:
@@ -237,3 +217,18 @@ def test_a_prefix_without_an_owner_stops_the_job(
 
     with pytest.raises(MissingOwnerError, match="prefixes without an owner"):
         writer.write_batch(batch(spark=spark, visible=3), 0)
+
+
+def test_an_undecodable_record_does_not_stop_the_job(
+    spark: SparkSession, tmp_path: Path
+) -> None:
+    job = make_job(spark=spark, tmp_path=tmp_path)
+    folder = tmp_path / "records"
+    write_records(
+        spark=spark, folder=folder, messages=messages()[:9], raw_values=[b"garbage"]
+    )
+    add_records(spark=spark, folder=folder, first=9, last=len(messages()))
+
+    run_until_caught_up(spark=spark, job=job, folder=folder)
+
+    assert as_expected(table=stored(spark=spark, job=job)) == EXPECTED

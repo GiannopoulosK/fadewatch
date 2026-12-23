@@ -8,12 +8,16 @@ import pytest
 
 from fadewatch.contracts.bgp_raw import BgpRawMessage
 from fadewatch.contracts.schemas import MessageType
-from fadewatch.integrations.kafka.errors import KafkaTopicMissingError
+from fadewatch.integrations.kafka.errors import (
+    KafkaDeliveryError,
+    KafkaTopicMissingError,
+)
 from fadewatch.integrations.kafka.settings import KafkaSettings
 from fadewatch.integrations.ris.schemas import DownloadedFile, RisArchiveFile
 from fadewatch.integrations.ris.service import RisArchiveService
 from fadewatch.producers.replay.errors import EmptyFileError, RunExistsError
 from fadewatch.producers.replay.producer import ReplayProducer
+from fadewatch.producers.replay.runs import next_run_id
 from fadewatch.producers.replay.schemas import (
     ChangeGroup,
     Incident,
@@ -268,6 +272,37 @@ def test_an_empty_update_file_stops_the_run(tmp_path: Path) -> None:
     saved = json.loads((tmp_path / "runs" / "test-r1" / "metadata.json").read_text())
     assert saved["status"] == "running"
     assert not publisher.flushed
+
+
+class FailingPublisher(FakePublisher):
+    """Kafka goes away after a few messages."""
+
+    def __init__(self, *, fail_after: int) -> None:
+        super().__init__()
+        self.fail_after = fail_after
+
+    def publish(self, *, topic: str, key: bytes, value: bytes) -> None:
+        if len(self.sent) == self.fail_after:
+            raise KafkaDeliveryError(message="broker went away")
+        super().publish(topic=topic, key=key, value=value)
+
+
+def test_an_interrupted_run_stays_running_and_the_next_gets_a_new_id(
+    tmp_path: Path,
+) -> None:
+    publisher = FailingPublisher(fail_after=3)
+
+    with pytest.raises(KafkaDeliveryError):
+        make(tmp_path=tmp_path, publisher=publisher).run(
+            incident=INCIDENT, run_id="test-r1", speed=None
+        )
+
+    saved = json.loads((tmp_path / "runs" / "test-r1" / "metadata.json").read_text())
+    assert saved["status"] == "running"
+    assert saved["finished_at"] is None
+    assert len(publisher.sent) == 3
+    # The restart is a new run; the incomplete one is kept, never reused.
+    assert next_run_id(runs_dir=tmp_path / "runs", incident="test") == "test-r2"
 
 
 def test_a_missing_topic_stops_before_anything_happens(tmp_path: Path) -> None:

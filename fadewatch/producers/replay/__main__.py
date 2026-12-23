@@ -10,10 +10,12 @@ import argparse
 import logging
 
 from fadewatch.integrations.kafka.client import KafkaPublisher
+from fadewatch.integrations.kafka.errors import KafkaIntegrationError
 from fadewatch.integrations.kafka.settings import KafkaSettings
 from fadewatch.integrations.ris.client import RisArchiveClient
 from fadewatch.integrations.ris.settings import RisSettings
 
+from .errors import ReplayError
 from .producer import ReplayProducer
 from .runs import load_incident, next_run_id
 from .settings import ReplaySettings
@@ -48,19 +50,28 @@ def main(*, argv: list[str] | None = None) -> int:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
     )
 
-    settings = ReplaySettings()
-    incident = load_incident(incidents_dir=settings.incidents_dir, name=args.incident)
-    run_id = args.run_id or next_run_id(
-        runs_dir=settings.runs_dir, incident=incident.name
-    )
-    kafka = KafkaSettings()
-    with (
-        RisArchiveClient(settings=RisSettings()) as archive,
-        KafkaPublisher(settings=kafka) as publisher,
-    ):
-        metadata = ReplayProducer(
-            settings=settings, kafka=kafka, archive=archive, publisher=publisher
-        ).run(incident=incident, run_id=run_id, speed=args.speed)
+    try:
+        settings = ReplaySettings()
+        incident = load_incident(
+            incidents_dir=settings.incidents_dir, name=args.incident
+        )
+        run_id = args.run_id or next_run_id(
+            runs_dir=settings.runs_dir, incident=incident.name
+        )
+        kafka = KafkaSettings()
+        with (
+            RisArchiveClient(settings=RisSettings()) as archive,
+            KafkaPublisher(settings=kafka) as publisher,
+        ):
+            metadata = ReplayProducer(
+                settings=settings, kafka=kafka, archive=archive, publisher=publisher
+            ).run(incident=incident, run_id=run_id, speed=args.speed)
+    except (ReplayError, KafkaIntegrationError) as error:
+        # Expected failures (a reused run ID, a missing topic, an empty
+        # archive file...): the message says it all, a traceback adds noise.
+        # A run stopped after it started stays "running" in its metadata.json.
+        logging.error("%s", error)
+        return 1
 
     counts = metadata.counts
     print(
