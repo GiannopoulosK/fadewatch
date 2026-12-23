@@ -2,7 +2,7 @@
 
 Detects when networks disappear from the internet, using public routing data.
 
-**Status: early development.** The feasibility study is finished. The streaming pipeline described below is being built, and nothing in this repository runs yet.
+**Status: early development.** The replay pipeline runs: it replays a past outage from the routing archive through Kafka and Spark into Delta Lake tables, and its results match a plain Python reference exactly. Outage detection is next; live monitoring, the web interface and the cloud deployment come later.
 
 ## The question
 
@@ -46,10 +46,12 @@ flowchart LR
 
 Live data and historical replays use the same processing code, so past outages can test the system that will watch the present.
 
+The main design decisions, and the alternatives that were rejected, are recorded in [docs/adr](docs/adr/).
+
 ## Progress
 
 - [x] Phase 0: prove the idea
-- [ ] Phase 1: replay pipeline with Kafka, Spark and Delta Lake
+- [x] Phase 1: replay pipeline with Kafka, Spark and Delta Lake
 - [ ] Phase 2: outage detection and published evaluation (**release 0.1**)
 - [ ] Phase 3: live monitoring
 - [ ] Phase 4: API, web interface, Airflow and dbt (**release 0.2**)

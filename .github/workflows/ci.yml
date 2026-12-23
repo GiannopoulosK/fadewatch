@@ -32,3 +32,34 @@ jobs:
 
       - name: Pytest
         run: uv run pytest
+
+  # The Spark tests replay data through the real streaming jobs, including a
+  # 30-minute seeded replay checked against the reference rules, a crash and
+  # restart, and a topic read at uneven speeds. They need Java 21 and the
+  # Kafka, Delta and Avro libraries, which only the Spark image has, so they
+  # run inside it: the same environment as the jobs.
+  spark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Build the Spark image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: docker/spark.Dockerfile
+          tags: fadewatch-spark:dev
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Spark tests in the image
+        run: >-
+          docker compose run --rm --no-deps
+          -e FADEWATCH_REQUIRE_SPARK=1
+          -v ./tests:/app/tests -v ./evaluation:/app/evaluation:ro
+          spark
+          uv run --no-sync --with pytest==9.2.0 --with pytest-timeout==2.4.0
+          pytest -p no:cacheprovider -q -W ignore::FutureWarning tests/streaming
