@@ -4,9 +4,9 @@ Both writes are Delta MERGEs on the table's key: a row whose key is already
 there is replaced, a new one inserted. Writing the same minute again, after a
 crash or from a new checkpoint, therefore never adds a second copy.
 
-Every minute is complete within one micro-batch: a MINUTE_END is a single
-Kafka message, and its copies in every bucket are processed in the batch
-that read it. So the network rows can be computed from the batch alone.
+Every minute is complete within one micro-batch: every bucket receives the
+same copies of a MINUTE_END marker, so all buckets close a minute in the
+same batch. So the network rows can be computed from the batch alone.
 """
 
 from functools import reduce
@@ -152,8 +152,11 @@ class VisibilityWriter:
 
 
 def _networks(*, prefixes: DataFrame) -> DataFrame:
-    """One row per network and minute, from that minute's prefix rows."""
-    return prefixes.groupBy("run_id", "collector", "asn", "network", "minute").agg(
+    """One row per network, address family and minute, from that minute's
+    prefix rows."""
+    return prefixes.groupBy(
+        "run_id", "collector", "asn", "network", "ip_version", "minute"
+    ).agg(
         count("*").cast("int").alias("prefixes"),
         sum_((col("observers_with_route") == 0).cast("int"))
         .cast("int")

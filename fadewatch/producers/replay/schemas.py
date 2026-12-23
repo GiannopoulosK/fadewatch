@@ -5,6 +5,7 @@ from typing import Any, NamedTuple, Self
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from fadewatch.integrations.ris.constants import COLLECTOR_PATTERN
+from fadewatch.reference.schemas import IpVersion
 
 from .constants import METADATA_VERSION
 
@@ -54,8 +55,9 @@ class SnapshotRoute(NamedTuple):
 
 
 class ParsedSnapshot(NamedTuple):
-    # Peer IP -> number of IPv4 routes it holds; decides the usable observers.
-    table_sizes: dict[str, int]
+    # For each address family, peer IP -> number of routes it holds; decides
+    # the usable observers of that family.
+    table_sizes: dict[IpVersion, dict[str, int]]
     # Watched prefix -> the watched network that originates it.
     watched_prefixes: dict[str, int]
     routes: list[SnapshotRoute]
@@ -123,11 +125,31 @@ class RunMetadata(BaseModel):
     finished_at: AwareDatetime | None = None
     snapshot_file: str
     update_files: int
-    # Peers in the snapshot, and the ones with a near-full IPv4 table.
-    peers: int
-    observers: list[str]
+    # For each address family: peers in the snapshot, and the ones with a
+    # near-full table, which visibility counts. Version 1 and 2 files hold
+    # IPv4 only, as a plain number and list.
+    peers: dict[IpVersion, int]
+    observers: dict[IpVersion, list[str]]
+    # IPv4 and IPv6 prefixes, each with the network that owns it.
     watched_prefixes: dict[str, int]
     counts: RunCounts = Field(default_factory=RunCounts)
     # SHA-256 of every message in order, without run_id and ingest_time. Two
     # runs of the same incident must give the same value.
     content_sha256: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_ipv4_only_versions(cls, data: Any) -> Any:
+        """Version 1 and 2 files counted IPv4 only, in a plain number and list."""
+        if isinstance(data, dict) and isinstance(data.get("peers"), int):
+            data = {
+                **data,
+                "peers": {IpVersion.V4: data["peers"]},
+                "observers": {IpVersion.V4: data["observers"]},
+            }
+        return data
+
+    @property
+    def ip_versions(self) -> frozenset[IpVersion]:
+        """The address families this run measured: those with observers."""
+        return frozenset(v for v, observers in self.observers.items() if observers)

@@ -56,6 +56,7 @@ class StateJob:
         self.network_table_path = str(settings.lake_dir / NETWORK_TABLE)
         self.checkpoint_path = str(settings.checkpoints_dir / CHECKPOINT)
         runs = ReplayRuns(runs_dir=settings.runs_dir)
+        self._runs = runs
         self._updater = BucketUpdater(runs=runs)
         self._writer = VisibilityWriter(
             spark=spark,
@@ -90,7 +91,7 @@ class StateJob:
 
     def visibility(self, *, records: DataFrame) -> DataFrame:
         """Visibility rows: one per watched prefix for each completed minute."""
-        rows = bucket_rows(decoded=decode(records=records))
+        rows = bucket_rows(decoded=decode(records=records), runs=self._runs)
         return rows.groupBy("run_id", "collector", "bucket").applyInPandasWithState(
             self._updater,
             OUTPUT_SCHEMA,

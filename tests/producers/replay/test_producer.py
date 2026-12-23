@@ -32,6 +32,7 @@ from fadewatch.producers.replay.schemas import (
     SnapshotRoute,
 )
 from fadewatch.producers.replay.settings import ReplaySettings
+from fadewatch.reference.schemas import IpVersion
 
 START = datetime(2021, 10, 4, 8, 0, tzinfo=UTC)
 INCIDENT = Incident(
@@ -65,7 +66,10 @@ def group(
 
 
 SNAPSHOT = ParsedSnapshot(
-    table_sizes={"10.0.0.1": 100, "10.0.0.2": 90, "10.0.0.3": 10},
+    table_sizes={
+        IpVersion.V4: {"10.0.0.1": 100, "10.0.0.2": 90, "10.0.0.3": 10},
+        IpVersion.V6: {"2001:db8::1": 20, "2001:db8::2": 5},
+    },
     watched_prefixes={"157.240.0.0/16": 32934, "129.134.30.0/24": 32934},
     routes=[
         SnapshotRoute(
@@ -230,8 +234,8 @@ def test_metadata_records_observers_and_watched_prefixes(tmp_path: Path) -> None
 
     saved = json.loads((tmp_path / "runs" / "test-r1" / "metadata.json").read_text())
     assert saved["status"] == "complete"
-    assert saved["peers"] == 3
-    assert saved["observers"] == ["10.0.0.1", "10.0.0.2"]
+    assert saved["peers"] == {"4": 3, "6": 2}
+    assert saved["observers"] == {"4": ["10.0.0.1", "10.0.0.2"], "6": ["2001:db8::1"]}
     assert saved["watched_prefixes"] == {
         "157.240.0.0/16": 32934,
         "129.134.30.0/24": 32934,

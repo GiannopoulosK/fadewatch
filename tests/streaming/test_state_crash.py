@@ -16,12 +16,22 @@ from pyspark.sql import DataFrame, SparkSession
 from fadewatch.integrations.kafka.settings import KafkaSettings
 from fadewatch.reference.compare.compare import differences
 from fadewatch.reference.compare.pipeline import read_pipeline
+from fadewatch.reference.rules import ip_version
 from fadewatch.streaming.settings import StreamingSettings
 from fadewatch.streaming.state.job import StateJob
 from fadewatch.streaming.state.runs import ReplayRuns
 from fadewatch.streaming.state.writer import VisibilityWriter
 
-from .random_scenario import MINUTES, OBSERVERS, OWNERS, RUN_ID, expected, messages
+from .random_scenario import (
+    ALL_OBSERVERS,
+    MINUTES,
+    NETWORK_FAMILIES,
+    OBSERVERS,
+    OWNERS,
+    RUN_ID,
+    expected,
+    messages,
+)
 from .record_files import run_until_caught_up, write_records
 from .test_state_bucket import write_run
 
@@ -34,7 +44,7 @@ def prepare(*, spark: SparkSession, tmp_path: Path) -> StreamingSettings:
     write_run(
         runs_dir=tmp_path / "runs",
         run_id=RUN_ID,
-        observers=sorted(OBSERVERS),
+        observers=ALL_OBSERVERS,
         owners=OWNERS,
     )
     all_messages = messages()
@@ -61,9 +71,23 @@ def assert_same_as_reference(*, spark: SparkSession, job: StateJob) -> None:
         spark=spark, table_path=job.prefix_table_path, run_id=RUN_ID
     )
     assert differences(reference=expected(), pipeline=pipeline) == []
+    # Each row names its prefix's family and counts that family's observers.
+    families = {
+        (r["prefix"], r["ip_version"], r["usable_observers"])
+        for r in prefixes.select("prefix", "ip_version", "usable_observers")
+        .distinct()
+        .collect()
+    }
+    assert families == {
+        (prefix, ip_version(prefix=prefix), len(OBSERVERS[ip_version(prefix=prefix)]))
+        for prefix in OWNERS
+    }
     network: DataFrame = spark.read.format("delta").load(job.network_table_path)
-    network_keys = network.select("run_id", "collector", "asn", "minute").distinct()
-    assert network.count() == network_keys.count() == 2 * MINUTES
+    network_keys = network.select(
+        "run_id", "collector", "asn", "ip_version", "minute"
+    ).distinct()
+    # One row per network, address family and minute.
+    assert network.count() == network_keys.count() == NETWORK_FAMILIES * MINUTES
 
 
 def finished_batches(*, job: StateJob) -> int:

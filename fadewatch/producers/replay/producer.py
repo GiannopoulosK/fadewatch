@@ -24,7 +24,8 @@ from fadewatch.contracts.bgp_raw import BgpRawMessage
 from fadewatch.contracts.schemas import MessageType, Source
 from fadewatch.integrations.kafka.settings import KafkaSettings
 from fadewatch.integrations.ris.service import RisArchiveService
-from fadewatch.reference.rules import usable_observers
+from fadewatch.reference.rules import ip_version, usable_observers_by_version
+from fadewatch.reference.schemas import IpVersion
 
 from .constants import DEFAULT_EXECUTOR, FILES_AHEAD_PER_WORKER, RUN_SPECIFIC_FIELDS
 from .errors import EmptyFileError, TopicChangedError
@@ -107,9 +108,9 @@ class ReplayProducer:
             # Update files start parsing now, while the snapshot is read.
             parsed_files = self._parse_in_order(executor=executor, paths=paths[1:])
             snapshot = snapshot_job.result()
-            if not snapshot.table_sizes:
+            if not snapshot.table_sizes[IpVersion.V4]:
                 raise EmptyFileError(message=f"{paths[0]} holds no IPv4 routes")
-            observers = usable_observers(table_sizes=snapshot.table_sizes)
+            observers = usable_observers_by_version(table_sizes=snapshot.table_sizes)
             metadata = RunMetadata(
                 run_id=run_id,
                 status=RunStatus.RUNNING,
@@ -119,18 +120,24 @@ class ReplayProducer:
                 started_at=started_at,
                 snapshot_file=snapshot_file.name,
                 update_files=len(update_files),
-                peers=len(snapshot.table_sizes),
-                observers=sorted(observers),
+                peers={v: len(sizes) for v, sizes in snapshot.table_sizes.items()},
+                observers={v: sorted(peers) for v, peers in observers.items()},
                 watched_prefixes=snapshot.watched_prefixes,
             )
             write_metadata(run_dir=run_dir, metadata=metadata)
-            logger.info(
-                "Snapshot: %d of %d peers usable, %d watched prefixes, %d routes",
-                len(observers),
-                len(snapshot.table_sizes),
-                len(snapshot.watched_prefixes),
-                len(snapshot.routes),
-            )
+            for version in IpVersion:
+                logger.info(
+                    "Snapshot IPv%d: %d of %d peers usable, %d watched prefixes",
+                    version,
+                    len(observers[version]),
+                    len(snapshot.table_sizes[version]),
+                    sum(
+                        1
+                        for prefix in snapshot.watched_prefixes
+                        if ip_version(prefix=prefix) == version
+                    ),
+                )
+            logger.info("Snapshot: %d routes to watched prefixes", len(snapshot.routes))
 
             emitter = _Emitter(
                 publisher=self._publisher,

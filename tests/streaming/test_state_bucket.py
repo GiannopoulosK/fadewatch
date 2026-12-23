@@ -12,6 +12,8 @@ from pyspark.sql.streaming.state import GroupState
 from fadewatch.contracts.schemas import MessageType
 from fadewatch.producers.replay.runs import load_incident, write_metadata
 from fadewatch.producers.replay.schemas import RunMetadata, RunStatus
+from fadewatch.reference.rules import ip_version
+from fadewatch.reference.schemas import IpVersion
 from fadewatch.streaming.state.bucket import advance, bucket_of
 from fadewatch.streaming.state.constants import BUCKETS
 from fadewatch.streaming.state.errors import (
@@ -191,6 +193,11 @@ def write_run(
     owners: dict[str, int] | None = None,
     partitions: int = 1,
 ) -> None:
+    """observers are addresses of both families, sorted into each."""
+    by_family = {
+        version: [o for o in observers if ip_version(prefix=o) == version]
+        for version in IpVersion
+    }
     metadata = RunMetadata(
         run_id=run_id,
         status=RunStatus.RUNNING,
@@ -200,8 +207,8 @@ def write_run(
         started_at=datetime(2026, 12, 22, 17, 0, tzinfo=UTC),
         snapshot_file="bview.20211004.0800.gz",
         update_files=108,
-        peers=4,
-        observers=observers,
+        peers={version: len(o) + 1 for version, o in by_family.items()},
+        observers=by_family,
         watched_prefixes=OWNERS if owners is None else owners,
     )
     (runs_dir / run_id).mkdir(parents=True)
@@ -228,8 +235,67 @@ def test_a_run_without_observers_stops_the_job(tmp_path: Path) -> None:
     write_run(runs_dir=tmp_path, run_id=RUN_ID, observers=[])
     runs = ReplayRuns(runs_dir=tmp_path)
 
-    with pytest.raises(RunMetadataError, match="no usable observers"):
+    with pytest.raises(RunMetadataError, match="no usable IPv4 observers"):
         runs.observers(run_id=RUN_ID)
+
+
+def test_a_watched_ipv6_prefix_needs_ipv6_observers(tmp_path: Path) -> None:
+    owners = OWNERS | {"2a03:2880::/32": 32934}
+    write_run(runs_dir=tmp_path, run_id=RUN_ID, observers=[O1], owners=owners)
+    runs = ReplayRuns(runs_dir=tmp_path)
+
+    assert runs.watched(run_id=RUN_ID) == {P1, P2, "2a03:2880::/32"}
+    with pytest.raises(RunMetadataError, match="no usable IPv6 observers"):
+        runs.observers(run_id=RUN_ID)
+
+
+def test_ipv6_prefixes_count_ipv6_observers(tmp_path: Path) -> None:
+    prefix6 = "2a03:2880::/32"
+    observers = {
+        IpVersion.V4: frozenset({O1, O2}),
+        IpVersion.V6: frozenset({"2001:db8::1", "2001:db8::2", "2001:db8::3"}),
+    }
+    state = BucketState()
+    rows = [
+        BucketRow(
+            message_type=MessageType.SNAPSHOT,
+            sequence=sequence,
+            event_time=datetime(2021, 10, 4, 15, 40, tzinfo=UTC),
+            peer_ip=peer,
+            prefix=prefix,
+            kind="A",
+            kafka_partition=0,
+        )
+        for sequence, (peer, prefix) in enumerate(
+            [(O1, P1), ("2001:db8::1", prefix6), ("2001:db8::2", prefix6)]
+        )
+    ]
+    rows.append(
+        BucketRow(
+            message_type=MessageType.MINUTE_END,
+            sequence=len(rows),
+            event_time=datetime(2021, 10, 4, 15, 40, tzinfo=UTC),
+            peer_ip=None,
+            prefix=None,
+            kind=None,
+            kafka_partition=0,
+        )
+    )
+
+    output = advance(
+        state=state,
+        rows=rows,
+        observers=observers,
+        partitions=1,
+        run_id=RUN_ID,
+        collector=COLLECTOR,
+    )
+
+    found = {
+        r.prefix: (r.ip_version, r.observers_with_route, r.usable_observers)
+        for r in output
+    }
+    assert found == {P1: (4, 1, 2), prefix6: (6, 2, 3)}
 
 
 class FakeGroupState:

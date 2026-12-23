@@ -175,8 +175,8 @@ def test_a_new_checkpoint_replaces_rows_instead_of_adding(
 def batch(*, spark: SparkSession, visible: int) -> DataFrame:
     minute = datetime(2021, 10, 4, 15, 40)
     rows = [
-        (RUN_ID, COLLECTOR, P1, minute, visible, 3, visible / 3),
-        (RUN_ID, COLLECTOR, P2, minute, 3, 3, 1.0),
+        (RUN_ID, COLLECTOR, P1, 4, minute, visible, 3, visible / 3),
+        (RUN_ID, COLLECTOR, P2, 4, minute, 3, 3, 1.0),
     ]
     return spark.createDataFrame(rows, OUTPUT_SCHEMA)
 

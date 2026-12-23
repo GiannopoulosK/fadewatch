@@ -1,6 +1,6 @@
 # 2. Keep route state in eight buckets of versioned JSON
 
-- **Status:** accepted
+- **Status:** accepted; point 4 replaced by [ADR 3](0003-ipv6.md)
 - **Date:** 2026-12-23
 
 ## Context

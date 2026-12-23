@@ -30,6 +30,7 @@ class VisibilityRow(NamedTuple):
     run_id: str
     collector: str
     prefix: str
+    ip_version: int
     minute: datetime
     observers_with_route: int
     usable_observers: int

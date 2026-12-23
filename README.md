@@ -29,6 +29,8 @@ The feasibility study replayed nine hours of routing data around Facebook's outa
 
 These numbers come from a one-off prototype that is not published. The pipeline in this repository must reproduce every one of them before it reports anything new.
 
+The prototype looked at IPv4 routes only, so all of these numbers are IPv4. The pipeline also measures IPv6, the newer address family, with its own observers ([ADR 3](docs/adr/0003-ipv6.md)); nothing independent checks those results yet.
+
 This is one well-known outage, so it shows that the approach is workable, not that the detector is accurate. False alarms on normal days and further outages will be tested in phase 2, and all results will be published, including misses.
 
 ## Planned architecture

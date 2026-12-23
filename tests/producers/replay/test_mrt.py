@@ -1,5 +1,6 @@
 from fadewatch.producers.replay.mrt import group_changes, summarise_snapshot
 from fadewatch.producers.replay.schemas import ChangeGroup, SnapshotRoute
+from fadewatch.reference.schemas import IpVersion
 
 FB, GOOGLE, OTHER = 32934, 15169, 64500
 WATCHED = frozenset({FB, GOOGLE})
@@ -21,20 +22,23 @@ def row(
     return (timestamp, kind, peer, asn, prefix, path, origins)
 
 
-def test_snapshot_counts_ipv4_routes_per_peer() -> None:
+def test_snapshot_counts_routes_per_peer_and_family() -> None:
     rows = [
         row(peer="10.0.0.1", prefix="1.0.0.0/24", path="3333 64500"),
         row(peer="10.0.0.1", prefix="2.0.0.0/24", path="3333 64500"),
         row(peer="10.0.0.2", prefix="1.0.0.0/24", path="4444 64500"),
-        row(peer="10.0.0.2", prefix="2a03:2880::/32", path="4444 32934"),
+        row(peer="2001:db8::2", prefix="2a03:2880::/32", path="4444 32934"),
     ]
 
     summary = summarise_snapshot(rows=rows, watched_asns=WATCHED)
 
-    assert summary.table_sizes == {"10.0.0.1": 2, "10.0.0.2": 1}
+    assert summary.table_sizes == {
+        IpVersion.V4: {"10.0.0.1": 2, "10.0.0.2": 1},
+        IpVersion.V6: {"2001:db8::2": 1},
+    }
 
 
-def test_snapshot_keeps_routes_to_watched_ipv4_prefixes() -> None:
+def test_snapshot_keeps_routes_to_watched_prefixes_of_both_families() -> None:
     rows = [
         row(peer="10.0.0.1", prefix="157.240.0.0/16", path="3333 32934"),
         row(peer="10.0.0.1", prefix="8.8.8.0/24", path="3333 15169"),
@@ -45,8 +49,13 @@ def test_snapshot_keeps_routes_to_watched_ipv4_prefixes() -> None:
 
     summary = summarise_snapshot(rows=rows, watched_asns=WATCHED)
 
-    assert summary.watched_prefixes == {"157.240.0.0/16": FB, "8.8.8.0/24": GOOGLE}
-    assert summary.routes == [
+    assert summary.watched_prefixes == {
+        "157.240.0.0/16": FB,
+        "8.8.8.0/24": GOOGLE,
+        "2a03:2880::/32": FB,
+    }
+    assert summary.routes[2].prefix == "2a03:2880::/32"
+    assert summary.routes[:2] == [
         SnapshotRoute(
             peer_ip="10.0.0.1",
             peer_asn=3333,

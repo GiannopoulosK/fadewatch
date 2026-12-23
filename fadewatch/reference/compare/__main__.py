@@ -55,6 +55,7 @@ def main(*, argv: list[str] | None = None) -> int:
         incident=incident,
         data_dir=replay_settings.data_dir,
         workers=replay_settings.parse_workers,
+        ip_versions=metadata.ip_versions,
     )
     spark = create_session(app_name="compare", driver_memory="2g")
     try:
@@ -94,8 +95,19 @@ def _metadata_checks(*, metadata: RunMetadata, reference: ReferenceRun) -> list[
     return [
         Check(
             name="Producer's observers",
-            expected=str(sorted(reference.observers)),
-            got=str(sorted(metadata.observers)),
+            expected=str(
+                {
+                    f"IPv{v}": sorted(peers)
+                    for v, peers in sorted(reference.observers.items())
+                }
+            ),
+            got=str(
+                {
+                    f"IPv{v}": sorted(peers)
+                    for v, peers in sorted(metadata.observers.items())
+                    if v in metadata.ip_versions
+                }
+            ),
         ),
         Check(
             name="Producer's watched prefixes and owners",

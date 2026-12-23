@@ -1,8 +1,21 @@
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
 
-from .constants import CONFIRM_MINUTES, FULL_TABLE_SHARE, LOSS_THRESHOLD, ONE_MINUTE
-from .schemas import ChangeKind, MinuteVisibility, RouteChange, RouteState
+from .constants import (
+    CONFIRM_MINUTES,
+    FULL_TABLE_SHARE,
+    IPV6_SEPARATOR,
+    LOSS_THRESHOLD,
+    ONE_MINUTE,
+)
+from .schemas import (
+    ChangeKind,
+    IpVersion,
+    MinuteVisibility,
+    Observers,
+    RouteChange,
+    RouteState,
+)
 
 
 def apply_change(*, state: RouteState, change: RouteChange) -> None:
@@ -23,16 +36,27 @@ def apply_change(*, state: RouteState, change: RouteChange) -> None:
         raise ValueError(f"unknown change kind: {change.kind!r}")
 
 
-def visibility(*, state: RouteState, observers: frozenset[str]) -> dict[str, float]:
-    """For each prefix in the state, the share of usable observers with a route.
+def ip_version(*, prefix: str) -> IpVersion:
+    return IpVersion.V6 if IPV6_SEPARATOR in prefix else IpVersion.V4
+
+
+def visibility(*, state: RouteState, observers: Observers) -> dict[str, float]:
+    """For each prefix in the state, the share of its family's usable
+    observers that have a route.
 
     Routes held by observers outside the usable set are ignored, so the state can
     hold every peer and the choice of observers can change without a replay.
     """
-    if not observers:
-        raise ValueError("no usable observers: visibility is undefined")
-    total = len(observers)
-    return {prefix: len(peers & observers) / total for prefix, peers in state.items()}
+    result = {}
+    for prefix, peers in state.items():
+        family = observers.get(ip_version(prefix=prefix), frozenset())
+        if not family:
+            raise ValueError(
+                f"no usable IPv{ip_version(prefix=prefix)} observers: the "
+                f"visibility of {prefix} is undefined"
+            )
+        result[prefix] = len(peers & family) / len(family)
+    return result
 
 
 def usable_observers(
@@ -40,13 +64,24 @@ def usable_observers(
 ) -> frozenset[str]:
     """Observers whose table holds at least `share` of the largest table.
 
-    table_sizes maps each peer IP to the number of IPv4 routes it has in the
-    snapshot.
+    table_sizes maps each peer IP to the number of routes it has in the
+    snapshot, for one address family.
     """
     if not table_sizes:
         raise ValueError("the snapshot has no routes, so no observer is usable")
     needed = share * max(table_sizes.values())
     return frozenset(peer for peer, size in table_sizes.items() if size >= needed)
+
+
+def usable_observers_by_version(
+    *, table_sizes: Mapping[IpVersion, Mapping[str, int]]
+) -> dict[IpVersion, frozenset[str]]:
+    """usable_observers for each address family separately; none for a
+    family without routes."""
+    return {
+        version: usable_observers(table_sizes=sizes) if sizes else frozenset()
+        for version, sizes in table_sizes.items()
+    }
 
 
 def confirmed_losses(
@@ -75,7 +110,7 @@ def replay_by_minute(
     *,
     state: RouteState,
     changes: Iterable[RouteChange],
-    observers: frozenset[str],
+    observers: Observers,
     start: datetime,
     end: datetime,
 ) -> Iterator[MinuteVisibility]:

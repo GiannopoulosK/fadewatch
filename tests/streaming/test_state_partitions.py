@@ -11,6 +11,7 @@ from pyspark.sql import SparkSession
 from fadewatch.contracts.schemas import MessageType
 from fadewatch.integrations.kafka.settings import KafkaSettings
 from fadewatch.reference.compare.schemas import Visibility
+from fadewatch.reference.schemas import IpVersion
 from fadewatch.streaming.settings import StreamingSettings
 from fadewatch.streaming.state.bucket import advance
 from fadewatch.streaming.state.errors import OutOfOrderError, UnknownPartitionError
@@ -111,7 +112,7 @@ def step(*, state: BucketState, rows: list[BucketRow], partitions: int = 2) -> i
     output = advance(
         state=state,
         rows=rows,
-        observers=frozenset({"10.0.0.1"}),
+        observers={IpVersion.V4: frozenset({"10.0.0.1"})},
         partitions=partitions,
         run_id="r",
         collector="rrc00",
@@ -156,7 +157,7 @@ def test_spark_gives_the_reference_result_from_uneven_partitions(
     write_run(
         runs_dir=tmp_path / "runs",
         run_id=random_scenario.RUN_ID,
-        observers=sorted(random_scenario.OBSERVERS),
+        observers=random_scenario.ALL_OBSERVERS,
         owners=random_scenario.OWNERS,
         partitions=PARTITIONS,
     )

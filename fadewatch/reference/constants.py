@@ -8,8 +8,12 @@ LOSS_THRESHOLD = 0.2
 # ...for at least this many consecutive minutes.
 CONFIRM_MINUTES = 3
 
-# An observer is usable if its IPv4 table holds at least this share of the
-# largest table. One with a partial table would seem to lose routes it never had.
+# An observer is usable if its table holds at least this share of the largest
+# table of the same address family. One with a partial table would seem to
+# lose routes it never had.
 FULL_TABLE_SHARE = 0.75
+
+# IPv6 prefixes contain a colon; IPv4 prefixes never do.
+IPV6_SEPARATOR = ":"
 
 ONE_MINUTE = timedelta(minutes=1)

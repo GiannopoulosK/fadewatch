@@ -2,6 +2,8 @@ from pathlib import Path
 
 from fadewatch.producers.replay.constants import METADATA_FILE
 from fadewatch.producers.replay.schemas import RunMetadata
+from fadewatch.reference.rules import ip_version
+from fadewatch.reference.schemas import IpVersion
 
 from .errors import RunMetadataError
 
@@ -19,13 +21,30 @@ class ReplayRuns:
     def __init__(self, *, runs_dir: Path) -> None:
         self._runs_dir = runs_dir
         self._known: dict[str, RunMetadata] = {}
+        self._watched: dict[str, frozenset[str]] = {}
 
-    def observers(self, *, run_id: str) -> frozenset[str]:
-        """The peers with a near-full table, which visibility counts."""
-        observers = self._metadata(run_id=run_id).observers
-        if not observers:
-            raise RunMetadataError(message=f"run {run_id} lists no usable observers")
-        return frozenset(observers)
+    def observers(self, *, run_id: str) -> dict[IpVersion, frozenset[str]]:
+        """For each address family, the peers with a near-full table, which
+        visibility counts. Every family with a watched prefix must have some."""
+        metadata = self._metadata(run_id=run_id)
+        observers = {
+            v: frozenset(peers) for v, peers in metadata.observers.items() if peers
+        }
+        needed = {ip_version(prefix=prefix) for prefix in metadata.watched_prefixes}
+        missing = sorted(v for v in needed | {IpVersion.V4} if not observers.get(v))
+        if missing:
+            families = ", ".join(f"IPv{v}" for v in missing)
+            raise RunMetadataError(
+                message=f"run {run_id} lists no usable {families} observers"
+            )
+        return observers
+
+    def watched(self, *, run_id: str) -> frozenset[str]:
+        """The run's watched prefixes, IPv4 and IPv6."""
+        if run_id not in self._watched:
+            prefixes = self._metadata(run_id=run_id).watched_prefixes
+            self._watched[run_id] = frozenset(prefixes)
+        return self._watched[run_id]
 
     def partitions(self, *, run_id: str) -> int:
         """Partitions of the run's topic: each sends its own copy of every

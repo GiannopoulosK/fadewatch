@@ -18,9 +18,13 @@ from pybgpkit_parser import Parser
 
 from fadewatch.integrations.ris.service import RisArchiveService
 from fadewatch.producers.replay.mrt import BgpkitReader
-from fadewatch.producers.replay.schemas import Incident
-from fadewatch.reference.rules import replay_by_minute, usable_observers
-from fadewatch.reference.schemas import ChangeKind, RouteChange, RouteState
+from fadewatch.producers.replay.schemas import Incident, ParsedSnapshot
+from fadewatch.reference.rules import (
+    ip_version,
+    replay_by_minute,
+    usable_observers_by_version,
+)
+from fadewatch.reference.schemas import ChangeKind, IpVersion, RouteChange, RouteState
 
 from .constants import UPDATE_BATCH_ROWS, UPDATE_FIELDS
 from .errors import MissingInputError
@@ -33,20 +37,25 @@ type WatchedChange = tuple[float, str, str, str]
 
 
 def replay_incident(
-    *, incident: Incident, data_dir: Path, workers: int
+    *,
+    incident: Incident,
+    data_dir: Path,
+    workers: int,
+    ip_versions: frozenset[IpVersion],
 ) -> ReferenceRun:
+    """Replay the incident for the given address families only, so that a run
+    that measured IPv4 alone is compared with an IPv4 replay."""
     snapshot_path, update_paths = _archive_paths(incident=incident, data_dir=data_dir)
 
     logger.info("Reading %s", snapshot_path.name)
     snapshot = BgpkitReader().read_snapshot(
         path=snapshot_path, watched_asns=frozenset(incident.watched_networks)
     )
-    if not snapshot.table_sizes:
+    if not snapshot.table_sizes[IpVersion.V4]:
         raise MissingInputError(message=f"{snapshot_path} holds no IPv4 routes")
-    observers = usable_observers(table_sizes=snapshot.table_sizes)
-    state: RouteState = {prefix: set() for prefix in snapshot.watched_prefixes}
-    for route in snapshot.routes:
-        state[route.prefix].add(route.peer_ip)
+    observers, owners, state = _starting_point(
+        snapshot=snapshot, ip_versions=ip_versions
+    )
 
     logger.info("Reading %d update files", len(update_paths))
     read = partial(read_watched_changes, watched=frozenset(state))
@@ -84,12 +93,36 @@ def replay_incident(
         minutes=minutes,
         table_sizes=snapshot.table_sizes,
         observers=observers,
-        owners=snapshot.watched_prefixes,
+        owners=owners,
         peer_asns={route.peer_ip: route.peer_asn for route in snapshot.routes},
         changes_read=sum(total for total, _ in files),
         visibility=visibility,
         final_state=state,
     )
+
+
+def _starting_point(
+    *, snapshot: ParsedSnapshot, ip_versions: frozenset[IpVersion]
+) -> tuple[dict[IpVersion, frozenset[str]], dict[str, int], RouteState]:
+    """The usable observers, watched prefixes with their owners, and routes
+    in the snapshot, for the given address families."""
+    observers = {
+        version: peers
+        for version, peers in usable_observers_by_version(
+            table_sizes=snapshot.table_sizes
+        ).items()
+        if version in ip_versions
+    }
+    owners = {
+        prefix: asn
+        for prefix, asn in snapshot.watched_prefixes.items()
+        if ip_version(prefix=prefix) in ip_versions
+    }
+    state: RouteState = {prefix: set() for prefix in owners}
+    for route in snapshot.routes:
+        if route.prefix in state:
+            state[route.prefix].add(route.peer_ip)
+    return observers, owners, state
 
 
 # Executor.map calls it with the path as its only positional argument.

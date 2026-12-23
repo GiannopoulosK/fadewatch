@@ -5,16 +5,21 @@ import pytest
 from fadewatch.reference.rules import (
     apply_change,
     confirmed_losses,
+    ip_version,
     replay_by_minute,
     usable_observers,
+    usable_observers_by_version,
     visibility,
 )
-from fadewatch.reference.schemas import ChangeKind, RouteChange, RouteState
+from fadewatch.reference.schemas import ChangeKind, IpVersion, RouteChange, RouteState
 
 START = datetime(2021, 10, 4, 8, 0, tzinfo=UTC)
 PREFIX = "129.134.30.0/24"
 OTHER = "129.134.31.0/24"
 A, B, C = "192.0.2.1", "192.0.2.2", "192.0.2.3"
+V4, V6 = IpVersion.V4, IpVersion.V6
+PREFIX6 = "2a03:2880:f0fc::/48"
+A6, B6 = "2001:db8::1", "2001:db8::2"
 
 
 def announce(*, peer: str, prefix: str = PREFIX, seconds: float = 0) -> RouteChange:
@@ -110,14 +115,34 @@ def test_kind_given_as_a_plain_string_works_like_spark_rows() -> None:
 def test_visibility_is_the_share_of_usable_observers_with_a_route() -> None:
     state = {PREFIX: {A, B, "not usable"}, OTHER: set()}
 
-    shares = visibility(state=state, observers=frozenset({A, B, C, "spare"}))
+    shares = visibility(state=state, observers={V4: frozenset({A, B, C, "spare"})})
 
     assert shares == {PREFIX: 0.5, OTHER: 0.0}
 
 
 def test_visibility_needs_observers() -> None:
-    with pytest.raises(ValueError, match="no usable observers"):
-        visibility(state={PREFIX: {A}}, observers=frozenset())
+    with pytest.raises(ValueError, match="no usable IPv4 observers"):
+        visibility(state={PREFIX: {A}}, observers={V4: frozenset()})
+
+
+def test_each_prefix_counts_the_observers_of_its_own_family() -> None:
+    state = {PREFIX: {A, A6}, PREFIX6: {A, A6}}
+    observers = {V4: frozenset({A, B}), V6: frozenset({A6, B6, "2001:db8::3"})}
+
+    shares = visibility(state=state, observers=observers)
+
+    # A6 is no IPv4 observer, and A no IPv6 observer.
+    assert shares == {PREFIX: 0.5, PREFIX6: pytest.approx(1 / 3)}
+
+
+def test_an_ipv6_prefix_needs_ipv6_observers() -> None:
+    with pytest.raises(ValueError, match=r"no usable IPv6 observers.*2a03:2880"):
+        visibility(state={PREFIX6: {A6}}, observers={V4: frozenset({A})})
+
+
+def test_the_family_comes_from_the_prefix() -> None:
+    assert ip_version(prefix=PREFIX) == V4
+    assert ip_version(prefix=PREFIX6) == V6
 
 
 # usable_observers -------------------------------------------------------------
@@ -132,6 +157,18 @@ def test_usable_observers_hold_most_of_the_largest_table() -> None:
 def test_usable_observers_need_at_least_one_table() -> None:
     with pytest.raises(ValueError, match="no routes"):
         usable_observers(table_sizes={})
+
+
+def test_usable_observers_are_chosen_per_family() -> None:
+    sizes = {V4: {A: 1000, B: 700}, V6: {A6: 100, B6: 90}}
+
+    assert usable_observers_by_version(table_sizes=sizes) == {
+        V4: frozenset({A}),
+        V6: frozenset({A6, B6}),
+    }
+    assert usable_observers_by_version(table_sizes={V4: {A: 1}, V6: {}})[V6] == (
+        frozenset()
+    )
 
 
 # confirmed_losses -------------------------------------------------------------
@@ -176,7 +213,7 @@ def test_replay_applies_a_change_in_the_minute_before_its_time() -> None:
         replay_by_minute(
             state=state,
             changes=changes,
-            observers=frozenset({A}),
+            observers={V4: frozenset({A})},
             start=START,
             end=minutes(count=2),
         )
@@ -195,7 +232,7 @@ def test_replay_reports_every_minute_and_every_prefix() -> None:
         replay_by_minute(
             state=state,
             changes=[],
-            observers=frozenset({A, B}),
+            observers={V4: frozenset({A, B})},
             start=START,
             end=minutes(count=3),
         )
@@ -213,7 +250,7 @@ def test_replay_skips_quiet_minutes_without_losing_them() -> None:
         replay_by_minute(
             state=state,
             changes=changes,
-            observers=frozenset({A}),
+            observers={V4: frozenset({A})},
             start=START,
             end=minutes(count=4),
         )
@@ -232,7 +269,7 @@ def test_replay_never_reorders_changes() -> None:
         replay_by_minute(
             state=state,
             changes=changes,
-            observers=frozenset({A, B}),
+            observers={V4: frozenset({A, B})},
             start=START,
             end=minutes(count=2),
         )
@@ -250,7 +287,7 @@ def test_replay_stops_at_the_first_change_at_or_after_end() -> None:
         replay_by_minute(
             state=state,
             changes=changes,
-            observers=frozenset({A, B}),
+            observers={V4: frozenset({A, B})},
             start=START,
             end=minutes(count=2),
         )
@@ -266,7 +303,7 @@ def test_replay_leaves_the_final_state_in_place() -> None:
     for _ in replay_by_minute(
         state=state,
         changes=[announce(peer=A, seconds=5)],
-        observers=frozenset({A}),
+        observers={V4: frozenset({A})},
         start=START,
         end=minutes(count=1),
     ):
@@ -289,7 +326,7 @@ def test_replay_checks_its_window(start: datetime, end: datetime, message: str) 
             replay_by_minute(
                 state={},
                 changes=[],
-                observers=frozenset({A}),
+                observers={V4: frozenset({A})},
                 start=start,
                 end=end,
             )

@@ -5,8 +5,8 @@ import zlib
 from collections.abc import Iterable
 
 from fadewatch.contracts.schemas import MessageType
-from fadewatch.reference.rules import apply_change, visibility
-from fadewatch.reference.schemas import ChangeKind, RouteChange
+from fadewatch.reference.rules import apply_change, ip_version, visibility
+from fadewatch.reference.schemas import ChangeKind, Observers, RouteChange
 
 from .constants import BUCKET_TYPES, BUCKETS
 from .errors import OutOfOrderError, UnknownPartitionError
@@ -26,7 +26,7 @@ def advance(
     *,
     state: BucketState,
     rows: Iterable[BucketRow],
-    observers: frozenset[str],
+    observers: Observers,
     partitions: int,
     run_id: str,
     collector: str,
@@ -48,7 +48,8 @@ def advance(
     - An UPDATE changes routes only for prefixes already watched; changes to
       any other prefix are ignored.
     - A MINUTE_END returns the visibility of every watched prefix in the
-      bucket for that minute, changed or not.
+      bucket for that minute, changed or not, each counted against the
+      usable observers of its own address family.
 
     Rows of one message share a sequence number, and so do the copies of one
     marker. Within a partition, a smaller number than one already read stops
@@ -187,21 +188,25 @@ def _minute(
     *,
     state: BucketState,
     row: BucketRow,
-    observers: frozenset[str],
+    observers: Observers,
     run_id: str,
     collector: str,
 ) -> list[VisibilityRow]:
-    total = len(observers)
-    return [
-        VisibilityRow(
-            run_id=run_id,
-            collector=collector,
-            prefix=prefix,
-            minute=row.event_time,
-            # visibility is (observers with a route) / total, so this is exact.
-            observers_with_route=round(share * total),
-            usable_observers=total,
-            visibility=share,
+    rows = []
+    for prefix, share in visibility(state=state.routes, observers=observers).items():
+        version = ip_version(prefix=prefix)
+        total = len(observers[version])
+        rows.append(
+            VisibilityRow(
+                run_id=run_id,
+                collector=collector,
+                prefix=prefix,
+                ip_version=int(version),
+                minute=row.event_time,
+                # visibility is (observers with a route) / total: this is exact.
+                observers_with_route=round(share * total),
+                usable_observers=total,
+                visibility=share,
+            )
         )
-        for prefix, share in visibility(state=state.routes, observers=observers).items()
-    ]
+    return rows

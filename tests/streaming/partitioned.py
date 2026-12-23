@@ -9,7 +9,6 @@ from typing import NamedTuple
 from fadewatch.contracts.bgp_raw import BgpRawMessage
 from fadewatch.contracts.schemas import MessageType
 from fadewatch.reference.schemas import ChangeKind
-from fadewatch.streaming.state.constants import IPV6_SEPARATOR
 from fadewatch.streaming.state.schemas import BucketRow
 
 
@@ -61,7 +60,8 @@ def uneven_batches(
 
 def bucket_rows(*, records: Sequence[KafkaRecord]) -> list[BucketRow]:
     """The records as the bucket function sees them, in sequence order (the
-    updater sorts each batch), every prefix in one bucket, IPv6 left out."""
+    updater sorts each batch), every prefix in one bucket. Unwatched prefixes
+    stay in: the bucket function must ignore them."""
     rows: list[BucketRow] = []
     for partition, message in records:
         if message.message_type == MessageType.MINUTE_END:
@@ -74,7 +74,6 @@ def bucket_rows(*, records: Sequence[KafkaRecord]) -> list[BucketRow]:
                     (ChangeKind.WITHDRAW, message.withdrawals),
                 )
                 for prefix in prefixes
-                if IPV6_SEPARATOR not in prefix
             ]
         rows.extend(
             BucketRow(

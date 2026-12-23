@@ -21,6 +21,7 @@ from fadewatch.producers.replay.schemas import (
     RunMetadata,
     RunStatus,
 )
+from fadewatch.reference.schemas import IpVersion
 
 INCIDENTS = Path(__file__).resolve().parents[3] / "evaluation" / "incidents"
 
@@ -111,22 +112,29 @@ def test_metadata_is_written_as_json(tmp_path: Path) -> None:
         started_at=datetime(2026, 12, 22, 15, 0, tzinfo=UTC),
         snapshot_file="bview.20211004.0800.gz",
         update_files=108,
-        peers=2,
-        observers=["10.0.0.1"],
+        peers={IpVersion.V4: 2, IpVersion.V6: 1},
+        observers={IpVersion.V4: ["10.0.0.1"], IpVersion.V6: ["2001:db8::1"]},
         watched_prefixes={"157.240.0.0/16": 32934},
     )
 
     write_metadata(run_dir=tmp_path, metadata=metadata)
 
     saved = json.loads((tmp_path / "metadata.json").read_text())
-    assert saved["metadata_version"] == 2
+    assert saved["metadata_version"] == 3
     assert saved["partitions"] == 1
+    assert saved["observers"] == {"4": ["10.0.0.1"], "6": ["2001:db8::1"]}
+    assert metadata.ip_versions == {IpVersion.V4, IpVersion.V6}
     assert saved["status"] == "running"
     assert saved["incident"]["name"] == "facebook-2021"
     assert RunMetadata.model_validate(saved) == metadata
     assert not (tmp_path / "metadata.json.tmp").exists()
 
-    # A version 1 file has no partition count: those runs used one partition.
+    # A version 1 file has no partition count (those runs used one partition)
+    # and counts IPv4 only, in a plain number and list.
     del saved["partitions"]
-    saved["metadata_version"] = 1
-    assert RunMetadata.model_validate(saved).partitions == 1
+    saved |= {"metadata_version": 1, "peers": 2, "observers": ["10.0.0.1"]}
+    old = RunMetadata.model_validate(saved)
+    assert old.partitions == 1
+    assert old.peers == {IpVersion.V4: 2}
+    assert old.observers == {IpVersion.V4: ["10.0.0.1"]}
+    assert old.ip_versions == {IpVersion.V4}

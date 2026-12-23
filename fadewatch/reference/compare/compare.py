@@ -6,7 +6,8 @@ from collections.abc import Sequence
 from datetime import datetime, time
 
 from fadewatch.reference.constants import LOSS_THRESHOLD
-from fadewatch.reference.rules import confirmed_losses
+from fadewatch.reference.rules import confirmed_losses, ip_version
+from fadewatch.reference.schemas import IpVersion
 
 from .constants import (
     ANSWER_KEY,
@@ -96,8 +97,14 @@ def answer_key(*, reference: ReferenceRun, pipeline: Visibility) -> list[Check]:
     Counts read from the archive (observers, watched prefixes, route changes,
     which observer still holds a route) come from the reference replay of
     the same files; everything about visibility over time comes from the
-    pipeline.
+    pipeline. Phase 0 looked at IPv4 only, so the key covers IPv4 only.
     """
+    v4_observers = reference.observers[IpVersion.V4]
+    v4_owners = {
+        prefix: asn
+        for prefix, asn in reference.owners.items()
+        if ip_version(prefix=prefix) == IpVersion.V4
+    }
     minutes = reference.minutes
     baseline = minutes_between(minutes=minutes, start=BASELINE[0], end=BASELINE[1])
     dns_window = minutes_between(
@@ -105,7 +112,7 @@ def answer_key(*, reference: ReferenceRun, pipeline: Visibility) -> list[Check]:
     )
     normal: dict[int, int] = {}
     lost: dict[int, int] = {}
-    for prefix, asn in reference.owners.items():
+    for prefix, asn in v4_owners.items():
         values = series(visibility=pipeline, prefix=prefix, minutes=minutes)
         if not is_normally_visible(values=values, baseline=baseline):
             continue
@@ -125,7 +132,7 @@ def answer_key(*, reference: ReferenceRun, pipeline: Visibility) -> list[Check]:
     last = minutes[-1]
     still_seen = {
         _observers_with_route(
-            value=pipeline.get((prefix, last)), observers=len(reference.observers)
+            value=pipeline.get((prefix, last)), observers=len(v4_observers)
         )
         for prefix in DNS_PREFIXES
     }
@@ -133,14 +140,16 @@ def answer_key(*, reference: ReferenceRun, pipeline: Visibility) -> list[Check]:
         {
             peer
             for prefix in DNS_PREFIXES
-            for peer in reference.final_state[prefix] & reference.observers
+            for peer in reference.final_state[prefix] & v4_observers
         }
     )
     holder_asns = ", ".join(f"AS{reference.peer_asns[peer]}" for peer in holders)
 
     got = {
-        "Usable observers": f"{len(reference.observers)} of {len(reference.table_sizes)}",
-        "Watched prefixes in the snapshot": f"{len(reference.owners):,}",
+        "Usable observers": (
+            f"{len(v4_observers)} of {len(reference.table_sizes[IpVersion.V4])}"
+        ),
+        "Watched prefixes in the snapshot": f"{len(v4_owners):,}",
         "Route changes read, 08:00 to 17:00 UTC": f"{reference.changes_read:,}",
         "Facebook prefixes lost": (
             f"{lost.get(FACEBOOK_ASN, 0)} of {normal.get(FACEBOOK_ASN, 0)}"

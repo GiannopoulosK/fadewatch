@@ -17,6 +17,7 @@ from fadewatch.reference.compare.constants import DNS_PREFIXES, FACEBOOK_ASN
 from fadewatch.reference.compare.errors import MissingInputError
 from fadewatch.reference.compare.replay import replay_incident
 from fadewatch.reference.compare.schemas import Difference, ReferenceRun, Visibility
+from fadewatch.reference.schemas import IpVersion
 
 INCIDENTS = Path(__file__).resolve().parents[2] / "evaluation" / "incidents"
 START = datetime(2021, 10, 4, 8, 0, tzinfo=UTC)
@@ -85,6 +86,7 @@ def facebook_like() -> tuple[ReferenceRun, Visibility]:
     table_sizes = dict.fromkeys(observers, 900000) | {
         f"10.0.1.{n}": 1_000 for n in range(13)
     }
+    ipv6_observers = frozenset(f"2001:db8::{n}" for n in range(40))
     holder = "10.0.0.7"
     drop = at(hour=15, minute=47)
     owners: dict[str, int] = {}
@@ -109,11 +111,17 @@ def facebook_like() -> tuple[ReferenceRun, Visibility]:
         add(prefix=f"8.{n // 256}.{n % 256}.0/24", asn=15169, values=seen)
     for n in range(190):
         add(prefix=f"9.0.{n}.0/24", asn=13335, values=gone)
+    # IPv6 prefixes are outside the answer key, which covers IPv4 only.
+    for n in range(30):
+        add(prefix=f"2a03:2880:{n:x}::/48", asn=FACEBOOK_ASN, values=gone)
 
     reference = ReferenceRun(
         minutes=MINUTES,
-        table_sizes=table_sizes,
-        observers=observers,
+        table_sizes={
+            IpVersion.V4: table_sizes,
+            IpVersion.V6: dict.fromkeys(ipv6_observers, 100_000),
+        },
+        observers={IpVersion.V4: observers, IpVersion.V6: ipv6_observers},
         owners=owners,
         peer_asns={holder: 3320},
         changes_read=63_565_624,
@@ -150,4 +158,9 @@ def test_missing_archive_files_stop_the_comparison(tmp_path: Path) -> None:
     incident = load_incident(incidents_dir=INCIDENTS, name="facebook-2021")
 
     with pytest.raises(MissingInputError, match="109 archive files missing"):
-        replay_incident(incident=incident, data_dir=tmp_path, workers=1)
+        replay_incident(
+            incident=incident,
+            data_dir=tmp_path,
+            workers=1,
+            ip_versions=frozenset({IpVersion.V4}),
+        )

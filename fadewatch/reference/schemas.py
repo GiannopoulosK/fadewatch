@@ -1,6 +1,15 @@
+from collections.abc import Mapping
 from datetime import datetime
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 from typing import NamedTuple
+
+
+class IpVersion(IntEnum):
+    """An address family. IPv4 and IPv6 routes come from separate sessions,
+    often with different peer addresses, so each has its own observers."""
+
+    V4 = 4
+    V6 = 6
 
 
 class ChangeKind(StrEnum):
@@ -36,3 +45,7 @@ class MinuteVisibility(NamedTuple):
 # route to it. A prefix stays in the state with an empty set when every route
 # is withdrawn, so it still gets a value for every minute.
 type RouteState = dict[str, set[str]]
+
+# The usable observers of each address family. A prefix's visibility counts
+# only the observers of its own family.
+type Observers = Mapping[IpVersion, frozenset[str]]

@@ -11,6 +11,9 @@ from pathlib import Path
 
 from pybgpkit_parser import Parser
 
+from fadewatch.reference.rules import ip_version
+from fadewatch.reference.schemas import IpVersion
+
 from .constants import MRT_BATCH_ROWS, MRT_FIELDS
 from .schemas import ChangeGroup, ParsedSnapshot, ParsedUpdates, Row, SnapshotRoute
 
@@ -34,19 +37,17 @@ class BgpkitReader:
 def summarise_snapshot(
     *, rows: Iterable[Row], watched_asns: frozenset[int]
 ) -> ParsedSnapshot:
-    """Count each peer's IPv4 routes, and keep the routes to watched prefixes.
+    """Count each peer's routes per address family, and keep the routes to
+    watched prefixes, IPv4 and IPv6.
 
     A prefix is watched when a watched network originates it; if several do,
-    it belongs to the one most observers name. Only IPv4 is considered, as in
-    the first version of the analysis.
+    it belongs to the one most observers name.
     """
-    table_sizes: Counter[str] = Counter()
+    table_sizes: dict[IpVersion, Counter[str]] = {v: Counter() for v in IpVersion}
     origins_seen: dict[str, Counter[int]] = {}
     routes: list[SnapshotRoute] = []
     for _, _, peer_ip, peer_asn, prefix, as_path, origin_asns in rows:
-        if ":" in prefix:
-            continue
-        table_sizes[peer_ip] += 1
+        table_sizes[ip_version(prefix=prefix)][peer_ip] += 1
         for origin in origin_asns or ():
             if origin in watched_asns:
                 routes.append(
@@ -64,7 +65,9 @@ def summarise_snapshot(
         prefix: counts.most_common(1)[0][0] for prefix, counts in origins_seen.items()
     }
     return ParsedSnapshot(
-        table_sizes=dict(table_sizes), watched_prefixes=watched, routes=routes
+        table_sizes={version: dict(sizes) for version, sizes in table_sizes.items()},
+        watched_prefixes=watched,
+        routes=routes,
     )
 
 
