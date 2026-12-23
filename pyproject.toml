@@ -68,9 +68,9 @@ strict = true
 files = ["fadewatch", "tests"]
 plugins = ["pydantic.mypy"]
 
-# pybgpkit-parser ships no type information.
+# pandas (without pandas-stubs) and pybgpkit-parser ship no type information.
 [[tool.mypy.overrides]]
-module = ["pybgpkit_parser"]
+module = ["pandas", "pybgpkit_parser"]
 ignore_missing_imports = true
 
 # Pytest

@@ -5,7 +5,8 @@ project's CI, or a machine with a newer Java) the tests are skipped. Run them
 in the Spark image instead:
 
     docker compose run --rm --no-deps \\
-        -v ./fadewatch:/app/fadewatch -v ./tests:/app/tests spark \\
+        -v ./fadewatch:/app/fadewatch -v ./tests:/app/tests \\
+        -v ./evaluation:/app/evaluation:ro spark \\
         uv run --no-sync --with pytest==9.2.0 --with pytest-timeout==2.4.0 \\
         pytest -p no:cacheprovider tests/streaming
 """

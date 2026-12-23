@@ -24,18 +24,22 @@ import logging
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.streaming.query import StreamingQuery
 
-from fadewatch.contracts.bgp_raw import BgpRawMessage
 from fadewatch.integrations.kafka.settings import KafkaSettings
+from fadewatch.streaming.messages import decode
+from fadewatch.streaming.query import (
+    checkpoint_query_id,
+    read_raw_topic,
+    start_query,
+)
 from fadewatch.streaming.settings import StreamingSettings
 
 from .constants import (
     CHECKPOINT,
-    CHECKPOINT_METADATA,
     PARTITION_COLUMNS,
     TABLE,
     TXN_APP_ID_PREFIX,
 )
-from .transform import bronze_rows, dead_letters, decode
+from .transform import bronze_rows, dead_letters
 
 logger = logging.getLogger(__name__)
 
@@ -53,43 +57,26 @@ class BronzeJob:
         self._settings = settings
         self.table_path = str(settings.lake_dir / TABLE)
         self.checkpoint_path = str(settings.checkpoints_dir / CHECKPOINT)
-        self._schema_json = BgpRawMessage.avro_schema_json()
-        self._header = BgpRawMessage.avro_header()
         self._txn_app_id: str | None = None
 
     def start(self, *, available_now: bool) -> StreamingQuery:
         """Start reading. available_now processes what the topic holds now, in
         batches, then stops; otherwise the job keeps running."""
-        records = (
-            self._spark.readStream.format("kafka")
-            .option("kafka.bootstrap.servers", self._kafka.bootstrap_servers)
-            .option("subscribe", self._kafka.raw_topic)
-            .option("startingOffsets", "earliest")
-            # Stop instead of skipping if Kafka has dropped messages that were
-            # never stored.
-            .option("failOnDataLoss", "true")
-            .option("maxOffsetsPerTrigger", self._settings.max_offsets_per_trigger)
-            .option("minPartitions", self._settings.kafka_min_partitions)
-            .load()
+        records = read_raw_topic(
+            spark=self._spark, kafka=self._kafka, settings=self._settings
         )
         writer = (
             records.writeStream.queryName("bronze")
             .foreachBatch(self.write_batch)
             .option("checkpointLocation", self.checkpoint_path)
         )
-        if available_now:
-            writer = writer.trigger(availableNow=True)
-        else:
-            writer = writer.trigger(
-                processingTime=f"{self._settings.trigger_interval_seconds} seconds"
-            )
-        return writer.start()
+        return start_query(
+            writer=writer, settings=self._settings, available_now=available_now
+        )
 
     def write_batch(self, records: DataFrame, batch_id: int, /) -> None:
         """Store one micro-batch. Positional: Spark calls it positionally."""
-        decoded = decode(
-            records=records, schema_json=self._schema_json, header=self._header
-        ).persist()
+        decoded = decode(records=records).persist()
         try:
             (
                 bronze_rows(decoded=decoded)
@@ -119,17 +106,10 @@ class BronzeJob:
             decoded.unpersist()
 
     def txn_app_id(self) -> str:
-        """The Delta app ID for this checkpoint: prefix plus the query's ID.
-
-        Spark writes the query ID into the checkpoint before the first batch
-        and keeps it across restarts. Reading it through Spark works on any
-        storage Spark can read, local or cloud.
-        """
+        """The Delta app ID for this checkpoint: prefix plus the query's ID."""
         if self._txn_app_id is None:
-            metadata = self._spark.read.json(
-                f"{self.checkpoint_path}/{CHECKPOINT_METADATA}"
-            ).first()
-            if metadata is None or not metadata["id"]:
-                raise RuntimeError(f"no query ID in {self.checkpoint_path}")
-            self._txn_app_id = f"{TXN_APP_ID_PREFIX}-{metadata['id']}"
+            query_id = checkpoint_query_id(
+                spark=self._spark, checkpoint_path=self.checkpoint_path
+            )
+            self._txn_app_id = f"{TXN_APP_ID_PREFIX}-{query_id}"
         return self._txn_app_id

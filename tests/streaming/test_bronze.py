@@ -9,14 +9,15 @@ from pyspark.sql import DataFrame, SparkSession
 from fadewatch.contracts.bgp_raw import BgpRawMessage
 from fadewatch.contracts.schemas import MessageType, Source
 from fadewatch.integrations.kafka.settings import KafkaSettings
-from fadewatch.streaming.bronze.constants import (
+from fadewatch.streaming.bronze.constants import TXN_APP_ID_PREFIX
+from fadewatch.streaming.bronze.job import BronzeJob
+from fadewatch.streaming.bronze.transform import bronze_rows, dead_letters
+from fadewatch.streaming.constants import (
     REASON_NO_VALUE,
     REASON_UNDECODABLE,
     REASON_UNKNOWN_HEADER,
-    TXN_APP_ID_PREFIX,
 )
-from fadewatch.streaming.bronze.job import BronzeJob
-from fadewatch.streaming.bronze.transform import bronze_rows, dead_letters, decode
+from fadewatch.streaming.messages import decode
 from fadewatch.streaming.settings import StreamingSettings
 
 RECORD_SCHEMA = (
@@ -56,11 +57,7 @@ def records(
 
 
 def decoded(*, spark: SparkSession, values: Sequence[bytes | None]) -> DataFrame:
-    return decode(
-        records=records(spark=spark, values=values),
-        schema_json=BgpRawMessage.avro_schema_json(),
-        header=BgpRawMessage.avro_header(),
-    )
+    return decode(records=records(spark=spark, values=values))
 
 
 def test_valid_messages_decode(spark: SparkSession) -> None:

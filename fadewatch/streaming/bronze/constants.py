@@ -10,10 +10,3 @@ PARTITION_COLUMNS = ["run_id", "event_date"]
 # stored in the checkpoint, so a new checkpoint never collides with the
 # batch numbers of an old one.
 TXN_APP_ID_PREFIX = "bronze-raw-messages"
-# The file in a checkpoint folder that holds the query's ID.
-CHECKPOINT_METADATA = "metadata"
-
-# Why a message goes to the dead-letter topic.
-REASON_NO_VALUE = "no value"
-REASON_UNKNOWN_HEADER = "does not start with the bgp.raw.v1 header"
-REASON_UNDECODABLE = "not a valid bgp.raw.v1 record"

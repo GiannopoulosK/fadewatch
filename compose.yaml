@@ -120,9 +120,12 @@ services:
       # Delta tables and checkpoints go to the mounted folders below.
       STREAMING_LAKE_DIR: /lake
       STREAMING_CHECKPOINTS_DIR: /checkpoints
+      # Replay runs' metadata, where the state job finds usable observers.
+      STREAMING_RUNS_DIR: /runs
     volumes:
       - ./lake:/lake
       - ./checkpoints:/checkpoints
+      - ./runs:/runs:ro
     restart: "no"
 
 volumes:

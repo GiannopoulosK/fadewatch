@@ -17,6 +17,9 @@ class StreamingSettings(BaseSettings):
     lake_dir: Path = Path("lake")
     # Streaming checkpoints, laid out like the tables.
     checkpoints_dir: Path = Path("checkpoints")
+    # Replay runs' metadata.json files, where the state job finds each run's
+    # usable observers.
+    runs_dir: Path = Path("runs")
     # Kafka messages per micro-batch. Bounds memory and the work a crash repeats.
     max_offsets_per_trigger: int = Field(default=1_000_000, ge=1)
     # Spark tasks per batch when reading Kafka. One partition would otherwise

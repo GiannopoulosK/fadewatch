@@ -31,6 +31,8 @@ def main(*, argv: list[str] | None = None) -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
     )
+    # py4j, the bridge to Spark's JVM, logs every call at INFO.
+    logging.getLogger("py4j").setLevel(logging.WARNING)
 
     settings = StreamingSettings()
     spark = create_session(app_name=APP_NAME, driver_memory=settings.driver_memory)
