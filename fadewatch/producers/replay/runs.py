@@ -5,6 +5,8 @@ from pathlib import Path
 
 import yaml
 
+from fadewatch.watchlist.watchlist import load_watchlist
+
 from .constants import (
     INCIDENT_SUFFIX,
     METADATA_FILE,
@@ -15,15 +17,23 @@ from .errors import HeldOutIncidentError, IncidentNotFoundError, RunExistsError
 from .schemas import Incident, IncidentRole, RunMetadata
 
 
-def load_incident(*, incidents_dir: Path, name: str) -> Incident:
-    """Read evaluation/incidents/<name>.yaml. Held-out incidents are refused."""
+def load_incident(*, incidents_dir: Path, name: str, watchlist_file: Path) -> Incident:
+    """Read evaluation/incidents/<name>.yaml. Held-out incidents are refused.
+
+    An incident that names no networks of its own watches the whole
+    watchlist; the networks are copied into the incident, so a run's metadata
+    records exactly what it watched.
+    """
     path = incidents_dir / f"{name}{INCIDENT_SUFFIX}"
     if not path.is_file():
         known = sorted(p.stem for p in incidents_dir.glob(f"*{INCIDENT_SUFFIX}"))
         raise IncidentNotFoundError(
             message=f"no incident file {path}; known incidents: {known or 'none'}"
         )
-    incident = Incident.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if isinstance(raw, dict) and "watched_networks" not in raw:
+        raw["watched_networks"] = load_watchlist(path=watchlist_file).names
+    incident = Incident.model_validate(raw)
     if incident.name != name:
         raise ValueError(f"{path} names itself {incident.name!r}, not {name!r}")
     if incident.role == IncidentRole.HELD_OUT:

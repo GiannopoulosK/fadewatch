@@ -89,31 +89,29 @@ def facebook_like() -> tuple[ReferenceRun, Visibility]:
     ipv6_observers = frozenset(f"2001:db8::{n}" for n in range(40))
     holder = "10.0.0.7"
     drop = at(hour=15, minute=47)
-    owners: dict[str, int] = {}
-    pipeline: Visibility = {}
-
-    def add(*, prefix: str, asn: int, values: list[float]) -> None:
-        owners[prefix] = asn
-        for minute, value in zip(MINUTES, values, strict=True):
-            pipeline[(prefix, minute)] = value
-
     seen, gone, faint = [1.0] * 540, [0.0] * 540, [0.1] * 540
     lost = seen[:drop] + [1 / 58] * (540 - drop)
-    for prefix in DNS_PREFIXES:
-        add(prefix=prefix, asn=FACEBOOK_ASN, values=lost)
-    for n in range(24):
-        add(prefix=f"31.13.{n}.0/24", asn=FACEBOOK_ASN, values=lost)
-    for n in range(93):
-        add(prefix=f"157.240.{n}.0/24", asn=FACEBOOK_ASN, values=seen)
-    for n in range(28):
-        add(prefix=f"69.171.{n}.0/24", asn=FACEBOOK_ASN, values=faint)
-    for n in range(2156):
-        add(prefix=f"8.{n // 256}.{n % 256}.0/24", asn=15169, values=seen)
-    for n in range(190):
-        add(prefix=f"9.0.{n}.0/24", asn=13335, values=gone)
-    # IPv6 prefixes are outside the answer key, which covers IPv4 only.
-    for n in range(30):
-        add(prefix=f"2a03:2880:{n:x}::/48", asn=FACEBOOK_ASN, values=gone)
+    # (prefixes, owner, visibility at every minute)
+    groups: list[tuple[list[str], int, list[float]]] = [
+        (list(DNS_PREFIXES), FACEBOOK_ASN, lost),
+        ([f"31.13.{n}.0/24" for n in range(24)], FACEBOOK_ASN, lost),
+        ([f"157.240.{n}.0/24" for n in range(93)], FACEBOOK_ASN, seen),
+        ([f"69.171.{n}.0/24" for n in range(28)], FACEBOOK_ASN, faint),
+        ([f"8.{n // 256}.{n % 256}.0/24" for n in range(2156)], 15169, seen),
+        ([f"9.0.{n}.0/24" for n in range(190)], 13335, gone),
+        # A network outside the answer key's five, normally visible and then
+        # lost: the key must not count it.
+        ([f"62.1.{n}.0/24" for n in range(10)], 3329, lost),
+        # IPv6 prefixes are outside the answer key, which covers IPv4 only.
+        ([f"2a03:2880:{n:x}::/48" for n in range(30)], FACEBOOK_ASN, gone),
+    ]
+    owners = {prefix: asn for prefixes, asn, _ in groups for prefix in prefixes}
+    pipeline: Visibility = {
+        (prefix, minute): value
+        for prefixes, _, values in groups
+        for prefix in prefixes
+        for minute, value in zip(MINUTES, values, strict=True)
+    }
 
     reference = ReferenceRun(
         minutes=MINUTES,
@@ -155,7 +153,11 @@ def test_the_answer_key_fails_when_one_more_prefix_is_lost() -> None:
 
 
 def test_missing_archive_files_stop_the_comparison(tmp_path: Path) -> None:
-    incident = load_incident(incidents_dir=INCIDENTS, name="facebook-2021")
+    incident = load_incident(
+        incidents_dir=INCIDENTS,
+        name="facebook-2021",
+        watchlist_file=INCIDENTS.parent / "watchlist.yaml",
+    )
 
     with pytest.raises(MissingInputError, match="109 archive files missing"):
         replay_incident(

@@ -14,6 +14,9 @@ UPDATE_BATCH_ROWS = 20_000
 # later version must reproduce. Its terms are defined as phase 0 defined them.
 ANSWER_KEY_INCIDENT = "facebook-2021"
 FACEBOOK_ASN = 32934
+# The networks phase 0 watched: Facebook, Google, Cloudflare, Microsoft and
+# Netflix. A run that watches more is checked on these only.
+ANSWER_KEY_NETWORKS = frozenset({32934, 15169, 13335, 8075, 2906})
 # "Normally visible": at least this average visibility over the baseline.
 NORMALLY_VISIBLE = 0.8
 BASELINE = (time(15, 0), time(15, 30))

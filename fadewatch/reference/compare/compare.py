@@ -11,6 +11,7 @@ from fadewatch.reference.schemas import IpVersion
 
 from .constants import (
     ANSWER_KEY,
+    ANSWER_KEY_NETWORKS,
     BASELINE,
     DNS_PREFIXES,
     DNS_WINDOW,
@@ -97,13 +98,14 @@ def answer_key(*, reference: ReferenceRun, pipeline: Visibility) -> list[Check]:
     Counts read from the archive (observers, watched prefixes, route changes,
     which observer still holds a route) come from the reference replay of
     the same files; everything about visibility over time comes from the
-    pipeline. Phase 0 looked at IPv4 only, so the key covers IPv4 only.
+    pipeline. Phase 0 looked at IPv4 only and at five networks, so the key
+    covers the IPv4 prefixes of those five, however many the run watched.
     """
     v4_observers = reference.observers[IpVersion.V4]
     v4_owners = {
         prefix: asn
         for prefix, asn in reference.owners.items()
-        if ip_version(prefix=prefix) == IpVersion.V4
+        if ip_version(prefix=prefix) == IpVersion.V4 and asn in ANSWER_KEY_NETWORKS
     }
     minutes = reference.minutes
     baseline = minutes_between(minutes=minutes, start=BASELINE[0], end=BASELINE[1])

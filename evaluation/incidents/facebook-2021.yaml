@@ -2,17 +2,13 @@
 # UTC, after a configuration change withdrew the routes to its networks.
 #
 # The window ends at 17:00, matching the first analysis this project checks
-# itself against. Watched networks: Facebook, plus four large networks that
-# were not affected, to show the method does not raise false alarms.
+# itself against. It watches the whole watchlist (evaluation/watchlist.yaml),
+# so every other network is a chance for a false alarm on the same day. The
+# answer key covers Facebook and four large networks that were not affected:
+# Google, Cloudflare, Microsoft and Netflix.
 name: facebook-2021
 description: Facebook outage, 4 October 2021
 role: tuning
 collector: rrc00
 snapshot: "2021-10-04T08:00:00Z"
 end: "2021-10-04T17:00:00Z"
-watched_networks:
-  32934: Facebook
-  15169: Google
-  13335: Cloudflare
-  8075: Microsoft
-  2906: Netflix

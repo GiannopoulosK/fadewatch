@@ -1,0 +1,361 @@
+# The networks Fadewatch watches, fixed before any detection rule is tuned.
+#
+# Each entry is one autonomous system (AS): a network with its own routing
+# policy, identified by its AS number (ASN). The prefixes (address blocks) a
+# network originates are read from each run's own routing snapshot, so the
+# list stays the same while the prefixes follow the date of the data.
+#
+# Chosen to cover:
+# - large global services, clouds and content delivery networks;
+# - transit carriers, which other networks pay to reach the rest of the
+#   internet;
+# - access and mobile providers in several countries, including Rogers
+#   (Canada) and Optus (Australia), whose outages are held out for the final
+#   test, each with a competitor in the same country as a control;
+# - every significant Greek provider: the largest Greek networks by
+#   announced address space, plus the research, schools and public-sector
+#   networks;
+# - a few small networks with one to a few dozen prefixes, which any rule
+#   based on counting lost prefixes must still handle.
+#
+# Do not edit entries silently. Any change after frozen_on needs an entry
+# under `changes` with the date and the reason.
+
+frozen_on: 2026-12-23
+
+networks:
+  # Global services, clouds, content delivery and hosting
+  - asn: 32934
+    name: Meta
+    organisation: Meta Platforms
+    country: US
+    type: content
+    reason: Facebook, Instagram and WhatsApp; its 2021 outage is the reference incident.
+  - asn: 15169
+    name: Google
+    organisation: Google
+    country: US
+    type: content
+    reason: Search, YouTube and Google Cloud's front ends.
+  - asn: 13335
+    name: Cloudflare
+    organisation: Cloudflare
+    country: US
+    type: cdn
+    reason: Content delivery and DNS for a large share of websites.
+  - asn: 8075
+    name: Microsoft
+    organisation: Microsoft
+    country: US
+    type: cloud
+    reason: Azure, Microsoft 365 and other Microsoft services.
+  - asn: 2906
+    name: Netflix
+    organisation: Netflix
+    country: US
+    type: content
+    reason: Video streaming, delivered from its own network.
+  - asn: 16509
+    name: Amazon
+    organisation: Amazon
+    country: US
+    type: cloud
+    reason: Amazon Web Services, the largest cloud provider.
+  - asn: 20940
+    name: Akamai
+    organisation: Akamai Technologies
+    country: US
+    type: cdn
+    reason: One of the largest content delivery networks.
+  - asn: 714
+    name: Apple
+    organisation: Apple
+    country: US
+    type: content
+    reason: iCloud, the App Store and software updates.
+  - asn: 54113
+    name: Fastly
+    organisation: Fastly
+    country: US
+    type: cdn
+    reason: Content delivery network behind many large websites.
+  - asn: 13414
+    name: X (Twitter)
+    organisation: X Corp
+    country: US
+    type: content
+    reason: Social media service with a small number of prefixes.
+  - asn: 36459
+    name: GitHub
+    organisation: GitHub
+    country: US
+    type: content
+    reason: Code hosting that much of the software industry depends on.
+  - asn: 16276
+    name: OVHcloud
+    organisation: OVH Groupe
+    country: FR
+    type: hosting
+    reason: Large European hosting provider.
+  - asn: 24940
+    name: Hetzner
+    organisation: Hetzner Online
+    country: DE
+    type: hosting
+    reason: Large European hosting provider.
+  - asn: 14061
+    name: DigitalOcean
+    organisation: DigitalOcean
+    country: US
+    type: hosting
+    reason: Cloud and hosting provider popular with smaller companies.
+
+  # Transit carriers
+  - asn: 3356
+    name: Lumen
+    organisation: Lumen Technologies
+    country: US
+    type: transit
+    reason: One of the largest transit carriers (formerly Level 3).
+  - asn: 174
+    name: Cogent
+    organisation: Cogent Communications
+    country: US
+    type: transit
+    reason: Large transit carrier that also originates many customer prefixes.
+  - asn: 1299
+    name: Arelion
+    organisation: Arelion
+    country: SE
+    type: transit
+    reason: Large transit carrier (formerly Telia Carrier).
+  - asn: 2914
+    name: NTT
+    organisation: NTT
+    country: JP
+    type: transit
+    reason: Large transit carrier based outside the United States and Europe.
+  - asn: 3320
+    name: Deutsche Telekom
+    organisation: Deutsche Telekom
+    country: DE
+    type: transit
+    reason: Large European carrier and access provider.
+  - asn: 6762
+    name: Telecom Italia Sparkle
+    organisation: Telecom Italia
+    country: IT
+    type: transit
+    reason: Transit carrier with a strong presence around the Mediterranean.
+  - asn: 3257
+    name: GTT
+    organisation: GTT Communications
+    country: US
+    type: transit
+    reason: Large transit carrier.
+
+  # Access and mobile providers outside Greece
+  - asn: 812
+    name: Rogers
+    organisation: Rogers Communications
+    country: CA
+    type: access
+    reason: Held-out incident (outage of 8 July 2022); not looked at before the rules are frozen.
+  - asn: 577
+    name: Bell Canada
+    organisation: BCE
+    country: CA
+    type: access
+    reason: Control for Rogers, another large provider in the same country.
+  - asn: 4804
+    name: Optus
+    organisation: Optus
+    country: AU
+    type: access
+    reason: Held-out incident (outage of 7 November 2023); not looked at before the rules are frozen.
+  - asn: 1221
+    name: Telstra
+    organisation: Telstra
+    country: AU
+    type: access
+    reason: Control for Optus, another large provider in the same country.
+  - asn: 7922
+    name: Comcast
+    organisation: Comcast
+    country: US
+    type: access
+    reason: Largest cable provider in the United States.
+  - asn: 701
+    name: Verizon
+    organisation: Verizon
+    country: US
+    type: access
+    reason: Large United States provider for businesses and homes.
+  - asn: 7018
+    name: AT&T
+    organisation: AT&T
+    country: US
+    type: access
+    reason: Large United States provider with many prefixes.
+  - asn: 3209
+    name: Vodafone Germany
+    organisation: Vodafone
+    country: DE
+    type: access
+    reason: Large German access provider.
+  - asn: 3215
+    name: Orange France
+    organisation: Orange
+    country: FR
+    type: access
+    reason: Largest French access provider.
+  - asn: 2856
+    name: BT
+    organisation: BT Group
+    country: GB
+    type: access
+    reason: Largest United Kingdom access provider.
+  - asn: 3352
+    name: Telefonica Spain
+    organisation: Telefonica
+    country: ES
+    type: access
+    reason: Largest Spanish access provider.
+  - asn: 6866
+    name: Cyta
+    organisation: Cyprus Telecommunications Authority
+    country: CY
+    type: access
+    reason: Largest provider in Cyprus, Greece's closest neighbouring market.
+
+  # Greece
+  - asn: 6799
+    name: OTE
+    organisation: OTE Group
+    country: GR
+    type: access
+    reason: Largest Greek network by announced address space (Cosmote fixed network).
+  - asn: 29247
+    name: Cosmote
+    organisation: OTE Group
+    country: GR
+    type: mobile
+    reason: Largest Greek mobile operator.
+  - asn: 12713
+    name: OTEGlobe
+    organisation: OTE Group
+    country: GR
+    type: transit
+    reason: OTE's international wholesale carrier.
+  - asn: 3329
+    name: Vodafone Greece (fixed)
+    organisation: Vodafone Greece
+    country: GR
+    type: access
+    reason: Second largest Greek network by announced address space (formerly Hellas Online).
+  - asn: 12361
+    name: Vodafone Greece (mobile)
+    organisation: Vodafone Greece
+    country: GR
+    type: mobile
+    reason: Vodafone's Greek mobile network.
+  - asn: 1241
+    name: Nova (Forthnet)
+    organisation: Nova
+    country: GR
+    type: access
+    reason: Third largest Greek network by announced address space (formerly Forthnet).
+  - asn: 25472
+    name: Nova (Wind)
+    organisation: Nova
+    country: GR
+    type: access
+    reason: Former Wind Hellas network, now part of Nova.
+  - asn: 15617
+    name: Nova (Wind Hellas)
+    organisation: Nova
+    country: GR
+    type: access
+    reason: Second former Wind Hellas network, now part of Nova.
+  - asn: 5408
+    name: GRNET
+    organisation: GRNET
+    country: GR
+    type: research_education
+    reason: Greek research and university network.
+  - asn: 8248
+    name: Greek School Network
+    organisation: Computer Technology Institute and Press Diophantus
+    country: GR
+    type: research_education
+    reason: Network of Greek schools.
+  - asn: 35506
+    name: Syzefxis
+    organisation: Information Society
+    country: GR
+    type: public_sector
+    reason: Network of the Greek public sector.
+  - asn: 199081
+    name: Lancom
+    organisation: Lancom
+    country: GR
+    type: access
+    reason: Smaller Greek provider.
+  - asn: 200736
+    name: Inalan
+    organisation: Inalan
+    country: GR
+    type: access
+    reason: Smaller Greek provider.
+  - asn: 8280
+    name: Synapsecom
+    organisation: Synapsecom
+    country: GR
+    type: access
+    reason: Smaller Greek provider.
+  - asn: 57794
+    name: Hellenic Cable Networks
+    organisation: Hellenic Cable Networks
+    country: GR
+    type: access
+    reason: Smaller Greek provider with its own network.
+  - asn: 56910
+    name: Lamda Hellix
+    organisation: Digital Realty
+    country: GR
+    type: data_centre
+    reason: Greek data centre operator, hosting many other networks' equipment.
+
+  # Small networks
+  - asn: 3323
+    name: NTUA
+    organisation: National Technical University of Athens
+    country: GR
+    type: research_education
+    reason: Small network with very few prefixes.
+  - asn: 6867
+    name: University of Crete
+    organisation: University of Crete
+    country: GR
+    type: research_education
+    reason: Small network with very few prefixes.
+  - asn: 8396
+    name: Technical Chamber of Greece
+    organisation: Technical Chamber of Greece
+    country: GR
+    type: public_sector
+    reason: Small network with a single prefix.
+  - asn: 203101
+    name: Navarino
+    organisation: Navarino
+    country: GR
+    type: access
+    reason: Small Greek provider of communications for ships.
+  - asn: 14907
+    name: Wikimedia
+    organisation: Wikimedia Foundation
+    country: US
+    type: content
+    reason: Wikipedia; a well-known service with few prefixes.
+
+changes: []

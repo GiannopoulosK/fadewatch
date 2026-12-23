@@ -34,7 +34,8 @@ class Incident(BaseModel):
     snapshot: AwareDatetime
     # ...and applies every update before this time.
     end: AwareDatetime
-    # ASN -> name. Prefixes these networks originate in the snapshot are watched.
+    # ASN -> name. Prefixes these networks originate in the snapshot are
+    # watched. An incident file without it watches the whole watchlist.
     watched_networks: dict[int, str] = Field(min_length=1)
 
     @model_validator(mode="after")

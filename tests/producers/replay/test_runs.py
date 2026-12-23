@@ -22,8 +22,11 @@ from fadewatch.producers.replay.schemas import (
     RunStatus,
 )
 from fadewatch.reference.schemas import IpVersion
+from fadewatch.watchlist.errors import WatchlistError
 
-INCIDENTS = Path(__file__).resolve().parents[3] / "evaluation" / "incidents"
+EVALUATION = Path(__file__).resolve().parents[3] / "evaluation"
+INCIDENTS = EVALUATION / "incidents"
+WATCHLIST = EVALUATION / "watchlist.yaml"
 
 INCIDENT_YAML = """
 name: {name}
@@ -50,41 +53,74 @@ def write_incident(
 
 
 def test_facebook_incident_loads() -> None:
-    incident = load_incident(incidents_dir=INCIDENTS, name="facebook-2021")
+    incident = load_incident(
+        incidents_dir=INCIDENTS, name="facebook-2021", watchlist_file=WATCHLIST
+    )
 
     assert incident.role == IncidentRole.TUNING
     assert incident.snapshot == datetime(2021, 10, 4, 8, 0, tzinfo=UTC)
     assert incident.end == datetime(2021, 10, 4, 17, 0, tzinfo=UTC)
-    assert incident.watched_networks[32934] == "Facebook"
-    assert len(incident.watched_networks) == 5
+    # It names no networks of its own, so it watches the whole watchlist.
+    assert incident.watched_networks[32934] == "Meta"
+    assert len(incident.watched_networks) == 54
+
+
+def test_an_incident_may_name_its_own_networks(tmp_path: Path) -> None:
+    write_incident(folder=tmp_path)
+
+    incident = load_incident(
+        incidents_dir=tmp_path,
+        name="test-incident",
+        watchlist_file=tmp_path / "missing.yaml",
+    )
+
+    assert incident.watched_networks == {32934: "Facebook"}
+
+
+def test_an_incident_without_networks_needs_the_watchlist(tmp_path: Path) -> None:
+    text = INCIDENT_YAML.format(
+        name="test-incident", role="tuning", end="2021-10-04T09:00:00Z"
+    ).split("watched_networks:")[0]
+    (tmp_path / "test-incident.yaml").write_text(text, encoding="utf-8")
+
+    with pytest.raises(WatchlistError, match="no watchlist file"):
+        load_incident(
+            incidents_dir=tmp_path,
+            name="test-incident",
+            watchlist_file=tmp_path / "missing.yaml",
+        )
 
 
 def test_missing_incident_lists_the_known_ones(tmp_path: Path) -> None:
     write_incident(folder=tmp_path, name="known")
 
     with pytest.raises(IncidentNotFoundError, match=r"\['known'\]"):
-        load_incident(incidents_dir=tmp_path, name="unknown")
+        load_incident(incidents_dir=tmp_path, name="unknown", watchlist_file=WATCHLIST)
 
 
 def test_held_out_incidents_are_refused(tmp_path: Path) -> None:
     write_incident(folder=tmp_path, name="rogers-2022", role="held_out")
 
     with pytest.raises(HeldOutIncidentError, match="detector-v1-frozen"):
-        load_incident(incidents_dir=tmp_path, name="rogers-2022")
+        load_incident(
+            incidents_dir=tmp_path, name="rogers-2022", watchlist_file=WATCHLIST
+        )
 
 
 def test_file_must_name_itself(tmp_path: Path) -> None:
     write_incident(folder=tmp_path, name="other", file_name="mine")
 
     with pytest.raises(ValueError, match="names itself 'other'"):
-        load_incident(incidents_dir=tmp_path, name="mine")
+        load_incident(incidents_dir=tmp_path, name="mine", watchlist_file=WATCHLIST)
 
 
 def test_end_must_follow_the_snapshot(tmp_path: Path) -> None:
     write_incident(folder=tmp_path, end="2021-10-04T07:00:00Z")
 
     with pytest.raises(ValidationError, match="end must be after snapshot"):
-        load_incident(incidents_dir=tmp_path, name="test-incident")
+        load_incident(
+            incidents_dir=tmp_path, name="test-incident", watchlist_file=WATCHLIST
+        )
 
 
 def test_run_ids_count_up(tmp_path: Path) -> None:
@@ -103,7 +139,9 @@ def test_a_run_id_is_used_once(tmp_path: Path) -> None:
 
 
 def test_metadata_is_written_as_json(tmp_path: Path) -> None:
-    incident = load_incident(incidents_dir=INCIDENTS, name="facebook-2021")
+    incident = load_incident(
+        incidents_dir=INCIDENTS, name="facebook-2021", watchlist_file=WATCHLIST
+    )
     metadata = RunMetadata(
         run_id="facebook-2021-r1",
         status=RunStatus.RUNNING,

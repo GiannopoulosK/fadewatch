@@ -14,6 +14,7 @@ from fadewatch.integrations.kafka.errors import KafkaIntegrationError
 from fadewatch.integrations.kafka.settings import KafkaSettings
 from fadewatch.integrations.ris.client import RisArchiveClient
 from fadewatch.integrations.ris.settings import RisSettings
+from fadewatch.watchlist.errors import WatchlistError
 
 from .errors import ReplayError
 from .producer import ReplayProducer
@@ -53,7 +54,9 @@ def main(*, argv: list[str] | None = None) -> int:
     try:
         settings = ReplaySettings()
         incident = load_incident(
-            incidents_dir=settings.incidents_dir, name=args.incident
+            incidents_dir=settings.incidents_dir,
+            name=args.incident,
+            watchlist_file=settings.watchlist_file,
         )
         run_id = args.run_id or next_run_id(
             runs_dir=settings.runs_dir, incident=incident.name
@@ -66,7 +69,7 @@ def main(*, argv: list[str] | None = None) -> int:
             metadata = ReplayProducer(
                 settings=settings, kafka=kafka, archive=archive, publisher=publisher
             ).run(incident=incident, run_id=run_id, speed=args.speed)
-    except (ReplayError, KafkaIntegrationError) as error:
+    except (ReplayError, KafkaIntegrationError, WatchlistError) as error:
         # Expected failures (a reused run ID, a missing topic, an empty
         # archive file...): the message says it all, a traceback adds noise.
         # A run stopped after it started stays "running" in its metadata.json.

@@ -201,7 +201,11 @@ def write_run(
     metadata = RunMetadata(
         run_id=run_id,
         status=RunStatus.RUNNING,
-        incident=load_incident(incidents_dir=INCIDENTS, name="facebook-2021"),
+        incident=load_incident(
+            incidents_dir=INCIDENTS,
+            name="facebook-2021",
+            watchlist_file=INCIDENTS.parent / "watchlist.yaml",
+        ),
         topic="bgp.raw.v1",
         partitions=partitions,
         started_at=datetime(2026, 12, 22, 17, 0, tzinfo=UTC),

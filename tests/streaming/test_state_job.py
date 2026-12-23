@@ -148,7 +148,7 @@ def test_each_network_gets_a_row_per_minute(
         )
         for r in rows
     }
-    names = {P1: "Facebook", P2: "Google"}
+    names = {P1: "Meta", P2: "Google"}
     assert got == {
         (minute, names[prefix]): (1, int(seen == 0), seen / 3, seen / 3, 3)
         for (minute, prefix), seen in EXPECTED.items()

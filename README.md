@@ -66,6 +66,7 @@ The main design decisions, and the alternatives that were rejected, are recorded
 - It cannot see outages where routes stay up but the service is broken.
 - A lost prefix is not always unreachable, because a larger block may still cover it.
 - It uses one route collector, so it sees the internet from a limited set of viewpoints.
+- It watches a fixed list of 54 networks ([evaluation/watchlist.yaml](evaluation/watchlist.yaml)), chosen before any detection rule was tuned, not the whole internet.
 
 Established services such as [Cloudflare Radar](https://radar.cloudflare.com/) and [IODA](https://www.caida.org/projects/ioda/) already monitor internet outages. This project is not a replacement for them. It aims to be open, reproducible and honest about its results.
 
