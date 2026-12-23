@@ -122,10 +122,13 @@ services:
       STREAMING_CHECKPOINTS_DIR: /checkpoints
       # Replay runs' metadata, where the state job finds usable observers.
       STREAMING_RUNS_DIR: /runs
+      # Downloaded archive files, read by the reference comparison.
+      REPLAY_DATA_DIR: /data
     volumes:
       - ./lake:/lake
       - ./checkpoints:/checkpoints
       - ./runs:/runs:ro
+      - ./data:/data:ro
     restart: "no"
 
 volumes:
